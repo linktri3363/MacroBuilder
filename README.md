@@ -68,8 +68,11 @@ addons/MacroBuilder/export/<Character>-<macro folder>/     e.g. export/Linktri-c
     BookNames/                  mcr.ttl, mcr_2.ttl         (names of all 40 books)
 ```
 
-To use a book: **log out**, back up your character's `USER/<folder>`, then copy the `.dat` files from the
-MacroBook folder into it. You only need `BookNames` if you changed book names.
+Every export also writes **`HOW TO INSTALL.txt`** into your export folder with your own exact paths
+(where the files are, and which `USER` folder they go in), and the chat message after export shows both paths.
+
+In short: **log out**, back up your character's `USER/<folder>`, then copy the `.dat` files from the
+MacroBook folder into it. You only need `BookNames` if you changed book names. To undo, restore the backup.
 
 ## Safety
 MacroBuilder never writes to your game's `USER` folder. It only exports to its own folder;

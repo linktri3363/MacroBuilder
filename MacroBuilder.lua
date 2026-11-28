@@ -213,6 +213,50 @@ local function import()
 	return true
 end
 
+-- Paths as Windows shows them (for instructions people will follow in File Explorer).
+local function win_path(p) return (p:gsub('/', '\\'):gsub('\\$', '')) end
+
+local function user_dir() return user_root() .. settings.user_folder .. '/' end
+
+-- Writes "HOW TO INSTALL.txt" into the export folder, with this player's real paths.
+local function write_instructions(root, example_book)
+	local ex = root .. example_book .. '/'
+	local L = {
+		'MacroBuilder - how to install your exported macros',
+		'===================================================',
+		'',
+		'Exported files (this folder):',
+		'  ' .. win_path(root),
+		'',
+		'Your character\'s macro folder (where they go):',
+		'  ' .. win_path(user_dir()),
+		'',
+		'Each "MacroBook## - <name>" folder holds one macro book (10 .dat files).',
+		'',
+		'STEPS',
+		'1. Log out of the game completely (the game can overwrite macro files that change while you are logged in).',
+		'2. Back up your macro folder (listed above): copy the whole folder somewhere safe, e.g. your Desktop.',
+		'3. Open the MacroBook folder you want, for example:',
+		'     ' .. win_path(ex),
+		'4. Copy all of its .dat files into your macro folder, and choose "Replace the files in the destination".',
+		'5. Only if you renamed books: also copy mcr.ttl and mcr_2.ttl from the BookNames folder.',
+		'6. Log in and check the book in your macro palette.',
+		'',
+		'TO UNDO',
+		'Log out and copy your backup back into the macro folder.',
+		'',
+		'This file is rewritten every time you export.',
+	}
+	if user_dir():lower():find('program files', 1, true) then
+		table.insert(L, #L, 'Note: your game is under Program Files, so Windows may ask for administrator permission; click Continue.')
+	end
+	local f = io.open(root .. 'HOW TO INSTALL.txt', 'wb')
+	if not f then return false end
+	f:write(table.concat(L, '\r\n') .. '\r\n')
+	f:close()
+	return true
+end
+
 -- Folder for one book: "MacroBook08 - DarkKnight" (number zero-padded so folders sort in order).
 local function book_folder(b)
 	local name = (library.names[b] or ''):gsub('[^%w%s%-_]', ''):gsub('^%s+', ''):gsub('%s+$', '')
@@ -244,10 +288,14 @@ local function export(which)
 	if not ok then err('Writing book names failed: ' .. tostring(e)) return end
 	for _, b in ipairs(books) do baseline[b] = book_sig(b) end
 	if ui.is_open() then ui.render() end
-	local where = #books == 1 and (root .. book_folder(books[1]) .. '/') or root
-	msg(('Exported %d book(s) to %s'):format(#books, where))
-	msg('To use them: log out, then copy the .dat files from a MacroBook folder into your USER/' ..
-		(settings.user_folder ~= '' and settings.user_folder or '<folder>') .. ' folder.')
+	write_instructions(root, book_folder(books[1]))
+	if #books == 1 then
+		msg(('Exported Book %d (%s) to: %s'):format(books[1], library.names[books[1]], win_path(root .. book_folder(books[1]))))
+	else
+		msg(('Exported %d books to: %s'):format(#books, win_path(root)))
+	end
+	msg('To install: log out, then copy the .dat files into ' .. win_path(user_dir()))
+	msg('Full steps (backup, undo): HOW TO INSTALL.txt in the export folder.')
 end
 
 --------------------------------------------------------------------------------------------------
