@@ -9,7 +9,7 @@ macro folder yourself, while logged out.
 
 _addon.name     = 'MacroBuilder'
 _addon.author   = 'Linktri'
-_addon.version  = '0.3.0'
+_addon.version  = '0.4.0'
 _addon.commands = {'macrobuilder', 'mb'}
 
 require('luau')
@@ -36,6 +36,8 @@ local defaults = {
 		-- Optional shared book for trusts/items/etc. (0 = none).
 		utility_book = 0,
 	},
+	-- Weapon skills seen on each job (filled in automatically as you equip weapons), e.g. RDM = '42,41'.
+	learned_ws = {},
 	ui = {
 		show_instructions = true,   -- on-screen click instructions (toggle: [?] button or //mb help toggle)
 		pos = {x = 200, y = 160},   -- editor window position (drag the title bar to move it)
@@ -335,6 +337,73 @@ local function backup()
 end
 
 --------------------------------------------------------------------------------------------------
+-- Weapon skill learning: the game only lists WS for the weapon in hand, so remember them per job.
+--------------------------------------------------------------------------------------------------
+local res = require('resources')
+local P = require('palette')
+
+local function learned_ids(job)
+	local ids = {}
+	local str = settings and type(settings.learned_ws) == 'table' and settings.learned_ws[job]
+	if type(str) == 'number' then str = tostring(str) end   -- settings.xml turns a lone id into a number
+	if type(str) == 'string' then for n in str:gmatch('%d+') do ids[#ids + 1] = tonumber(n) end end
+	return ids
+end
+
+local function learn_ws(quiet)
+	if not settings then return end
+	local p = windower.ffxi.get_player()
+	local abil = windower.ffxi.get_abilities()
+	if not p or not p.main_job or not abil then return end
+	local job = p.main_job
+	local have = {}
+	for _, id in ipairs(learned_ids(job)) do have[id] = true end
+	local new, types = 0, {}
+	for _, id in ipairs(abil.weapon_skills or {}) do
+		if not have[id] and res.weapon_skills[id] then
+			have[id] = true
+			new = new + 1
+			types[P.WEAPON_TYPES[res.weapon_skills[id].skill] or 'Other'] = true
+		end
+	end
+	if new == 0 then return end
+	local list = {}
+	for id in pairs(have) do list[#list + 1] = id end
+	table.sort(list)
+	if type(settings.learned_ws) ~= 'table' then settings.learned_ws = {} end
+	settings.learned_ws[job] = table.concat(list, ',')
+	settings:save()
+	if not quiet then
+		local t = {}
+		for k in pairs(types) do t[#t + 1] = k end
+		table.sort(t)
+		msg(('Recorded %d weapon skill(s) for %s (%s).'):format(new, job, table.concat(t, ', ')))
+	end
+	if ui.is_open() then ui.refresh_lists() end
+end
+
+local function cmd_ws()
+	local p = windower.ffxi.get_player()
+	if not p then return end
+	local by = {}
+	for _, id in ipairs(learned_ids(p.main_job)) do
+		local w = res.weapon_skills[id]
+		if w then
+			local t = P.WEAPON_TYPES[w.skill] or 'Other'
+			by[t] = by[t] or {}
+			table.insert(by[t], w.en)
+		end
+	end
+	msg('Weapon skills recorded for ' .. p.main_job .. ' (equip other weapons to add theirs):')
+	local any = false
+	for _, id in ipairs({1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 25, 26}) do
+		local t = P.WEAPON_TYPES[id]
+		if by[t] then any = true; table.sort(by[t]); msg('  ' .. t .. ': ' .. table.concat(by[t], ', ')) end
+	end
+	if not any then msg('  none yet') end
+end
+
+--------------------------------------------------------------------------------------------------
 -- Commands
 --------------------------------------------------------------------------------------------------
 local function cmd_books()
@@ -398,6 +467,7 @@ local function cmd_help(arg)
 	msg('  title <text>        rename the selected slot (8 characters max)')
 	msg('  undo                undo the last edit')
 	msg('  templates           list layout templates (reloads the templates folder)')
+	msg('  ws                  list weapon skills recorded for this job, by weapon type')
 	msg('  template <name>     apply a template to the set open in the editor')
 	msg('  import              read all your books (read-only)')
 	msg('  books               list books and how many macros each has')
@@ -418,6 +488,7 @@ windower.register_event('addon command', function(cmd, ...)
 	elseif cmd == 'close' then ui.close()
 	elseif cmd == 'backup' then backup()
 	elseif cmd == 'templates' then ui.load_templates(true)
+	elseif cmd == 'ws' then learn_ws(true); cmd_ws()
 	elseif cmd == 'template' then ui.apply_template(table.concat(args, ' '))
 	elseif cmd == 'find' then ui.find(table.concat(args, ' '))
 	elseif cmd == 'title' then ui.set_title(table.concat(args, ' '))
@@ -448,7 +519,9 @@ local function on_ready()
 		ensure_library = function() return library ~= nil or import() end,
 		export = function(book) export(tostring(book)) end,
 		backup = function() backup() end,
+		learned_ws = function() local p = windower.ffxi.get_player(); return p and learned_ids(p.main_job) or {} end,
 	})
+	learn_ws(true)
 end
 
 windower.register_event('mouse', function(kind, x, y, delta, blocked)
@@ -461,7 +534,16 @@ windower.register_event('keyboard', function(dik, down)
 end)
 
 windower.register_event('job change', function()
-	if settings and ui.is_open() then coroutine.schedule(function() ui.open() end, 1) end
+	if not settings then return end
+	coroutine.schedule(function()
+		learn_ws(false)
+		if ui.is_open() then ui.open() end
+	end, 2)
+end)
+
+-- 0x0AC = ability list update; it arrives when the usable weapon skills change (e.g. new weapon).
+windower.register_event('incoming chunk', function(id)
+	if id == 0x0AC and settings then coroutine.schedule(function() learn_ws(false) end, 1) end
 end)
 
 windower.register_event('logout', function()

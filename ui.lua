@@ -50,7 +50,7 @@ local C = {
 
 local WHITE, DIM, GOLD = '\\cs(235,235,235)', '\\cs(150,160,180)', '\\cs(255,210,110)'
 
-local ctx            -- {settings, library(), ensure_library(), export(book), backup(), is_dirty(book), mf, msg}
+local ctx            -- {settings, library(), ensure_library(), export(book), backup(), is_dirty(book), learned_ws(), mf, msg}
 local widgets = {}   -- every clickable/drawable piece
 local by_id = {}
 local state = {
@@ -448,7 +448,8 @@ render = function()
 	if hovered_tpl then
 		detail = GOLD .. hovered_tpl.name .. '\\cr  ' .. DIM .. hovered_tpl.description .. '  (click to apply to this set)'
 	elseif state.armed and state.armed.entry then
-		detail = GOLD .. 'Placing: ' .. state.armed.entry.name .. '\\cr' .. DIM .. '  - click a slot. Right-click cancels.'
+		local e = state.armed.entry
+		detail = GOLD .. 'Placing: ' .. e.name .. '\\cr' .. DIM .. (e.gear and ('  (needs ' .. P.GEAR_SPELLS[e.name] .. ' equipped)') or '') .. '  - click a slot. Right-click cancels.'
 	elseif from then
 		detail = GOLD .. 'Moving ' .. slot_key(from.i) .. '\\cr' .. DIM .. '  - click a slot to move or swap. Right-click cancels.'
 	elseif state.focus then
@@ -475,13 +476,15 @@ render = function()
 		set_color(wdg, tab == state.tab and C.active or (n == 0 and C.disabled or (state.hovered == wdg.id and C.hover or C.button)))
 	end
 	by_id.pagelabel.label:text(('Page %d / %d'):format(state.page, page_count()))
-	by_id.filter.label:text(state.filter ~= '' and (DIM .. 'Filter: ' .. WHITE .. state.filter) or (DIM .. #list .. (state.tab == 'Templates' and ' templates' or ' actions')))
+	local count_text = DIM .. #list .. (state.tab == 'Templates' and ' templates' or ' actions')
+	if state.tab == 'Weapon Skills' then count_text = DIM .. #list .. ' weapon skills  (equip other weapons to add theirs)' end
+	by_id.filter.label:text(state.filter ~= '' and (DIM .. 'Filter: ' .. WHITE .. state.filter) or count_text)
 
 	for n = 1, PER_PAGE do
 		local wdg, e = by_id['entry' .. n], list[(state.page - 1) * PER_PAGE + n]
 		wdg.visible = e ~= nil
 		if e then
-			wdg.label:text(short(e.name, 26))
+			wdg.label:text(short(e.label or e.name, 26))
 			set_color(wdg, (state.armed and state.armed.entry == e) and C.armed or (state.hovered == wdg.id and C.hover or C.entry))
 		end
 	end
@@ -505,7 +508,7 @@ end
 function UI.init(c) ctx = c end
 
 function UI.refresh_lists()
-	state.lists = P.build()
+	state.lists = P.build(ctx.learned_ws())
 	if state.open then render() end
 end
 
@@ -513,7 +516,7 @@ function UI.open(book)
 	if not ctx.ensure_library() then return end
 	build()
 	state.open = true
-	state.lists = P.build()
+	state.lists = P.build(ctx.learned_ws())
 	UI.load_templates(false)
 	if book then
 		state.book = book

@@ -4,13 +4,14 @@ UI-Interface tool that allows users in game to quickly build full macro palettes
 By Linktri.
 
 ## Status
-Early development (v0.3). Working:
+Early development (v0.4). Working:
 
 - Import your existing books, read-only, from your FFXI `USER` folder
 - In-game editor that mirrors the macro palette (Ctrl/Alt 1–0, sets 1–10, all 40 books)
 - Click-match editing with on-screen instructions (toggle with the **?** button)
 - Action list filtered to what your character can use right now: spells (main job level/JP, sub job level),
-  job abilities, weapon skills for your current weapon, pet commands, usable items in inventory
+  job abilities, weapon skills for every weapon you've used on the job (grouped by weapon type), pet commands,
+  usable items in inventory
 - Target cycling that only offers valid targets (`<t>`, `<stpt>`, `<stal>`, `<stpc>`, `<me>`, `<bt>`, `<stnpc>`)
 - Layout templates: fill a set by category (weapon skills, cures, nukes...) for any job
 - Auto titles in player style (8 characters: `Drain3`, `DivnSeal`), undo, export, backup
@@ -49,6 +50,7 @@ Actions you can use on others (Cure, Haste...) default to `<stpc>`; change `supp
 | `title <text>` | Rename the selected slot (8 characters max) |
 | `undo` | Undo the last edit |
 | `templates` | List layout templates (reloads the `templates` folder) |
+| `ws` | List the weapon skills recorded for your current job, by weapon type |
 | `template <name>` | Apply a template to the set open in the editor |
 | `import [force]` | Read all 40 books from your macro folder (read-only); `force` discards unexported edits |
 | `books` | List books and how many macros each has |
@@ -80,7 +82,7 @@ Use `''` to leave a slot alone. Categories:
 
 | Category | Fills with |
 |---|---|
-| `ws` | Weapon skills for your current weapon |
+| `ws` | Weapon skills, grouped by weapon type, your current weapon's first |
 | `ja` | Job abilities (main and sub) |
 | `pet` | Pet commands (Ready moves, Blood Pacts, pet orders) |
 | `item` | Usable items in your inventory |
@@ -93,6 +95,18 @@ Use `''` to leave a slot alone. Categories:
 
 Template files run in a sandbox: they can only describe a layout, not run commands or touch files,
 so shared templates are safe to drop in.
+
+## Weapon skills
+FFXI only tells addons which weapon skills work with the weapon you're holding. MacroBuilder remembers them:
+every time you equip a weapon, the weapon skills it offers are recorded for that job (saved per character).
+**Equip each weapon type once on a job** and the Weapon Skills tab lists all of them, grouped by weapon type
+(`Dagger: Evisceration`, `Sword: Savage Blade`, ...). This also picks up relic, mythic, empyrean and aeonic
+weapon skills, and only the ones you've actually unlocked. `//mb ws` shows what's recorded.
+
+## Gear-granted spells
+Some spells only exist while specific gear is equipped: **Impact** (Twilight / Crepuscular Cloak),
+**Dispelga** (Daybreak), **Honor March** (Marsyas), **Aria of Passion** (Loughnashade). They're shown as
+`(gear)` in the Spells tab so you can place them yourself, and templates never place them.
 
 ## Book layout
 `data/settings.xml` (created on first load) has a `layout` section: one book number per job

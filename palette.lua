@@ -8,6 +8,24 @@ local P = {}
 
 P.TABS = {'Spells', 'Abilities', 'Weapon Skills', 'Pet', 'Items'}
 
+-- Spells that only exist while specific gear is equipped (BG-Wiki). Shown as "(gear)" and never
+-- placed by templates.
+P.GEAR_SPELLS = {
+	['Impact'] = 'Twilight / Crepuscular Cloak',
+	['Dispelga'] = 'Daybreak',
+	['Honor March'] = 'Marsyas',
+	['Aria of Passion'] = 'Loughnashade',
+}
+
+-- Weapon types (resources skill ids), in display order, with short labels.
+P.WEAPON_TYPES = {
+	[1] = 'H2H', [2] = 'Dagger', [3] = 'Sword', [4] = 'GSword', [5] = 'Axe', [6] = 'GAxe', [7] = 'Scythe',
+	[8] = 'Polearm', [9] = 'Katana', [10] = 'GKatana', [11] = 'Club', [12] = 'Staff', [25] = 'Archery', [26] = 'Marksman',
+}
+local WT_ORDER = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 25, 26}
+local WT_RANK = {}
+for i, id in ipairs(WT_ORDER) do WT_RANK[id] = i end
+
 -- Command prefix written into the macro line, by tab.
 local PREFIX = {Spells = '/ma', Abilities = '/ja', ['Weapon Skills'] = '/ws', Pet = '/pet', Items = '/item'}
 
@@ -161,7 +179,7 @@ local function sort_by_name(list)
 end
 
 -- Returns { Spells = {...}, Abilities = {...}, ... }; each entry = {tab, id, name, targets, kind}
-function P.build()
+function P.build(learned_ws)
 	local lists = {}
 	for _, t in ipairs(P.TABS) do lists[t] = {} end
 	local p = windower.ffxi.get_player()
@@ -171,8 +189,10 @@ function P.build()
 	for id, learned in pairs(known) do
 		local s = learned and res.spells[id]
 		if s and s.type ~= 'Trust' and s.en and s.en ~= '' and can_cast(s, p) then
+			local gear = P.GEAR_SPELLS[s.en]
 			table.insert(lists.Spells, {tab = 'Spells', id = id, name = s.en, targets = s.targets, kind = s.type,
-				skill = s.skill, mp = s.mp_cost or 0, level = (s.levels or {})[p.main_job_id] or (s.levels or {})[p.sub_job_id] or 0})
+				skill = s.skill, mp = s.mp_cost or 0, level = (s.levels or {})[p.main_job_id] or (s.levels or {})[p.sub_job_id] or 0,
+				gear = gear and true or nil, label = gear and (s.en .. ' (gear)') or nil})
 		end
 	end
 
@@ -184,10 +204,17 @@ function P.build()
 			table.insert(lists[tab], {tab = tab, id = id, name = a.en, targets = a.targets, kind = a.type})
 		end
 	end
-	for _, id in ipairs(abil.weapon_skills or {}) do
+	-- Weapon skills: the ones usable with the current weapon, plus every one learned earlier on
+	-- this job (MacroBuilder records them as you equip different weapons).
+	local current, ws_ids = {}, {}
+	for _, id in ipairs(abil.weapon_skills or {}) do current[id] = true; ws_ids[id] = true end
+	for _, id in ipairs(learned_ws or {}) do ws_ids[id] = true end
+	for id in pairs(ws_ids) do
 		local w = res.weapon_skills[id]
 		if w and w.en and w.en ~= '' then
-			table.insert(lists['Weapon Skills'], {tab = 'Weapon Skills', id = id, name = w.en, targets = w.targets, kind = 'WeaponSkill'})
+			local wt = P.WEAPON_TYPES[w.skill] or 'Other'
+			table.insert(lists['Weapon Skills'], {tab = 'Weapon Skills', id = id, name = w.en, targets = w.targets, kind = 'WeaponSkill',
+				weapon = w.skill, weapon_rank = WT_RANK[w.skill] or 99, current = current[id] or nil, label = wt .. ': ' .. w.en})
 		end
 	end
 
@@ -205,6 +232,11 @@ function P.build()
 	end
 
 	for _, t in ipairs(P.TABS) do sort_by_name(lists[t]) end
+	-- Weapon skills grouped by weapon type.
+	table.sort(lists['Weapon Skills'], function(a, b)
+		if a.weapon_rank ~= b.weapon_rank then return a.weapon_rank < b.weapon_rank end
+		return a.name < b.name
+	end)
 	return lists
 end
 
@@ -213,7 +245,7 @@ function P.filter(list, text)
 	if not text or text == '' then return list end
 	local out, needle = {}, text:lower()
 	for _, e in ipairs(list) do
-		if e.name:lower():find(needle, 1, true) then out[#out + 1] = e end
+		if (e.label or e.name):lower():find(needle, 1, true) then out[#out + 1] = e end
 	end
 	return out
 end
@@ -243,7 +275,7 @@ local NA = {Poisona = true, Paralyna = true, Blindna = true, Silena = true, Ston
 
 -- by: 'power' = MP cost (then level) highest first; 'name' = alphabetical.
 P.CATEGORIES = {
-	ws        = {desc = 'Weapon skills (for your current weapon)', match = function(e) return e.tab == 'Weapon Skills' end, by = 'name'},
+	ws        = {desc = 'Weapon skills, grouped by weapon type (your current weapon first)', match = function(e) return e.tab == 'Weapon Skills' end, by = 'weapon'},
 	ja        = {desc = 'Job abilities (main and sub)', match = function(e) return e.tab == 'Abilities' end, by = 'name'},
 	pet       = {desc = 'Pet commands (Ready moves, Blood Pacts, pet orders)', match = function(e) return e.tab == 'Pet' end, by = 'name'},
 	item      = {desc = 'Usable items in your inventory', match = function(e) return e.tab == 'Items' end, by = 'name'},
@@ -276,10 +308,19 @@ function P.in_category(lists, cat)
 	local out = {}
 	for _, tab in ipairs(P.TABS) do
 		for _, e in ipairs(lists[tab] or {}) do
-			if def.match(e) then out[#out + 1] = e end
+			if not e.gear and def.match(e) then out[#out + 1] = e end
 		end
 	end
-	if def.by == 'power' then
+	if def.by == 'weapon' then
+		local cur
+		for _, e in ipairs(out) do if e.current then cur = e.weapon break end end
+		table.sort(out, function(a, b)
+			local ra = a.weapon == cur and 0 or a.weapon_rank
+			local rb = b.weapon == cur and 0 or b.weapon_rank
+			if ra ~= rb then return ra < rb end
+			return a.name < b.name
+		end)
+	elseif def.by == 'power' then
 		table.sort(out, function(a, b)
 			if (a.mp or 0) ~= (b.mp or 0) then return (a.mp or 0) > (b.mp or 0) end
 			if (a.level or 0) ~= (b.level or 0) then return (a.level or 0) > (b.level or 0) end
