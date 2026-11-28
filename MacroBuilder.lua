@@ -58,9 +58,11 @@ local function user_root()
 	return with_slash(windower.ffxi_path) .. 'USER/'
 end
 
+-- export/<Character>-<macro folder>/, e.g. export/Linktri-c0f3d4/, so it's clear which USER folder the files belong in.
 local function export_root()
 	local name = (windower.ffxi.get_player() or {}).name or 'Unknown'
-	return with_slash(windower.addon_path) .. with_slash(settings.export_folder) .. name .. '/'
+	local id = settings.user_folder ~= '' and ('-' .. settings.user_folder) or ''
+	return with_slash(windower.addon_path) .. with_slash(settings.export_folder) .. name .. id .. '/'
 end
 
 -- Hard guard: never allow a write path inside the game folder.

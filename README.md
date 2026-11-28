@@ -49,7 +49,7 @@ Actions you can use on others (Cure, Haste...) default to `<stpc>`; change `supp
 | `import [force]` | Read all 40 books from your macro folder (read-only); `force` discards unexported edits |
 | `books` | List books and how many macros each has |
 | `show <book> [set]` | Print a set to chat |
-| `export <book\|all>` | Write each book to its own `export/<Character>/MacroBook## - <name>/` folder |
+| `export <book\|all>` | Write each book to its own `export/<Character>-<macro folder>/MacroBook## - <name>/` folder |
 | `folder [n\|name]` | Show or choose your character's macro folder |
 | `help toggle` | Turn on-screen click instructions on/off |
 
@@ -62,7 +62,7 @@ Actions you can use on others (Cure, Haste...) default to `<stpc>`; change `supp
 Each book is exported to its own folder:
 
 ```
-addons/MacroBuilder/export/<Character>/
+addons/MacroBuilder/export/<Character>-<macro folder>/     e.g. export/Linktri-c0f3d4/
     MacroBook08 - DarkKnight/   mcr70.dat ... mcr79.dat   (the book's 10 sets)
     MacroBook19 - Dancer/       mcr180.dat ... mcr189.dat
     BookNames/                  mcr.ttl, mcr_2.ttl         (names of all 40 books)
