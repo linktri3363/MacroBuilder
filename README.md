@@ -43,6 +43,7 @@ Actions you can use on others (Cure, Haste...) default to `<stpc>`; change `supp
 | Command | What it does |
 |---|---|
 | `ui` | Open/close the editor |
+| `backup` | Copy your current macro files into `backup/<Character>-<folder>/<date time>/` (also the **Backup** button) |
 | `find <text>` | Filter the editor's action list (`//mb find` clears) |
 | `title <text>` | Rename the selected slot (8 characters max) |
 | `undo` | Undo the last edit |
@@ -71,8 +72,19 @@ addons/MacroBuilder/export/<Character>-<macro folder>/     e.g. export/Linktri-c
 Every export also writes **`HOW TO INSTALL.txt`** into your export folder with your own exact paths
 (where the files are, and which `USER` folder they go in), and the chat message after export shows both paths.
 
-In short: **log out**, back up your character's `USER/<folder>`, then copy the `.dat` files from the
-MacroBook folder into it. You only need `BookNames` if you changed book names. To undo, restore the backup.
+In short: click **Backup** (or `//mb backup`), **log out**, then copy the `.dat` files from the MacroBook folder
+into your character's `USER/<folder>`. You only need `BookNames` if you changed book names.
+
+## Backups
+**Backup** copies every macro file from your character's macro folder, byte-for-byte and verified, into a new
+timestamped folder, so older backups are never overwritten:
+
+```
+addons/MacroBuilder/backup/<Character>-<macro folder>/2026-11-28 172244/
+```
+
+To restore: log out and copy everything in a backup folder back into your character's `USER/<folder>`.
+Backups only read your game folder.
 
 ## Safety
 MacroBuilder never writes to your game's `USER` folder. It only exports to its own folder;

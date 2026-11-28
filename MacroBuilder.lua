@@ -65,6 +65,12 @@ local function export_root()
 	return with_slash(windower.addon_path) .. with_slash(settings.export_folder) .. name .. id .. '/'
 end
 
+-- backup/<Character>-<macro folder>/
+local function backup_root()
+	local name = (windower.ffxi.get_player() or {}).name or 'Unknown'
+	return with_slash(windower.addon_path) .. 'backup/' .. name .. (settings.user_folder ~= '' and ('-' .. settings.user_folder) or '') .. '/'
+end
+
 -- Hard guard: never allow a write path inside the game folder.
 local function safe_write_dir(dir)
 	local d, game = slashes(dir):lower(), with_slash(windower.ffxi_path):lower()
@@ -235,7 +241,8 @@ local function write_instructions(root, example_book)
 		'',
 		'STEPS',
 		'1. Log out of the game completely (the game can overwrite macro files that change while you are logged in).',
-		'2. Back up your macro folder (listed above): copy the whole folder somewhere safe, e.g. your Desktop.',
+		'2. Back up first: click Backup in the MacroBuilder window (or type //mb backup) while logged in.',
+		'   Backups go to: ' .. win_path(backup_root()),
 		'3. Open the MacroBook folder you want, for example:',
 		'     ' .. win_path(ex),
 		'4. Copy all of its .dat files into your macro folder, and choose "Replace the files in the destination".',
@@ -243,7 +250,8 @@ local function write_instructions(root, example_book)
 		'6. Log in and check the book in your macro palette.',
 		'',
 		'TO UNDO',
-		'Log out and copy your backup back into the macro folder.',
+		'Log out, open your newest backup folder (in the backup path above), and copy everything in it',
+		'back into your macro folder, choosing "Replace the files in the destination".',
 		'',
 		'This file is rewritten every time you export.',
 	}
@@ -296,6 +304,34 @@ local function export(which)
 	end
 	msg('To install: log out, then copy the .dat files into ' .. win_path(user_dir()))
 	msg('Full steps (backup, undo): HOW TO INSTALL.txt in the export folder.')
+end
+
+-- Copies every macro file from the game's macro folder (READ-ONLY) into a new timestamped folder:
+-- backup/<Character>-<macro folder>/<YYYY-MM-DD HHMMSS>/. Byte-for-byte, then verified by reading back.
+local function backup()
+	local src = macro_dir()
+	if not src then return false end
+	local dir = backup_root() .. os.date('%Y-%m-%d %H%M%S') .. '/'
+	if not safe_write_dir(dir) then err('Backup folder is inside the game folder; refusing to write.') return false end
+	if not ensure_dir(dir) then err('Could not create ' .. dir) return false end
+	local names = {'mcr.ttl', 'mcr_2.ttl'}
+	for b = 1, mf.BOOKS do for st = 1, mf.SETS do names[#names + 1] = mf.set_filename(b, st) end end
+	local copied, failed = 0, 0
+	for _, n in ipairs(names) do
+		local f = io.open(src .. n, 'rb')
+		if f then
+			local data = f:read('*a'); f:close()
+			local out = io.open(dir .. n, 'wb')
+			if out then out:write(data); out:close() end
+			local chk = io.open(dir .. n, 'rb')
+			local back = chk and chk:read('*a'); if chk then chk:close() end
+			if back == data then copied = copied + 1 else failed = failed + 1; err('Backup of ' .. n .. ' did not verify.') end
+		end
+	end
+	if failed > 0 then err(('Backup finished with %d problem(s); %d file(s) copied to %s'):format(failed, copied, win_path(dir))) return false end
+	msg(('Backed up %d macro files to: %s'):format(copied, win_path(dir)))
+	msg('To restore: log out, then copy everything in that folder back into ' .. win_path(user_dir()))
+	return true
 end
 
 --------------------------------------------------------------------------------------------------
@@ -365,6 +401,7 @@ local function cmd_help(arg)
 	msg('  books               list books and how many macros each has')
 	msg('  show <book> [set]   print a set to chat')
 	msg('  export <book|all>   write books to the MacroBuilder export folder')
+	msg('  backup              copy your current macro files into the MacroBuilder backup folder')
 	msg('  folder [n|name]     show or choose your character\'s macro folder')
 	msg('  help toggle         turn on-screen click instructions on/off')
 end
@@ -377,6 +414,7 @@ windower.register_event('addon command', function(cmd, ...)
 		if dirty_any() and ui.is_open() then msg('Closing; unexported edits stay in memory until you reload or re-import.') end
 		ui.toggle()
 	elseif cmd == 'close' then ui.close()
+	elseif cmd == 'backup' then backup()
 	elseif cmd == 'find' then ui.find(table.concat(args, ' '))
 	elseif cmd == 'title' then ui.set_title(table.concat(args, ' '))
 	elseif cmd == 'undo' then ui.undo()
@@ -405,6 +443,7 @@ local function on_ready()
 		library = function() return library end,
 		ensure_library = function() return library ~= nil or import() end,
 		export = function(book) export(tostring(book)) end,
+		backup = function() backup() end,
 	})
 end
 

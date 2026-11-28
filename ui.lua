@@ -47,7 +47,7 @@ local C = {
 
 local WHITE, DIM, GOLD = '\\cs(235,235,235)', '\\cs(150,160,180)', '\\cs(255,210,110)'
 
-local ctx            -- {settings, library(), ensure_library(), export(book), is_dirty(book), mf, msg}
+local ctx            -- {settings, library(), ensure_library(), export(book), backup(), is_dirty(book), mf, msg}
 local widgets = {}   -- every clickable/drawable piece
 local by_id = {}
 local state = {
@@ -302,6 +302,7 @@ local function build()
 		add('set' .. s, PAD + 292 + (s - 1) * 30, Y_NAV, 28, ROW_H, {text = tostring(s), data = s,
 			on_click = function() state.set = s; state.focus = nil; render() end})
 	end
+	add('backup', W - PAD - 226, Y_NAV, 72, ROW_H, {text = 'Backup', on_click = function() ctx.backup() end})
 	add('undo', W - PAD - 150, Y_NAV, 70, ROW_H, {text = 'Undo', on_click = function() UI.undo() end})
 	add('export', W - PAD - 76, Y_NAV, 76, ROW_H, {text = 'Export', on_click = function() ctx.export(state.book) end})
 
@@ -435,7 +436,7 @@ render = function()
 		end
 	end
 
-	for _, id in ipairs({'helpbtn', 'close', 'bookprev', 'booknext', 'undo', 'export', 'pageprev', 'pagenext'}) do
+	for _, id in ipairs({'helpbtn', 'close', 'bookprev', 'booknext', 'backup', 'undo', 'export', 'pageprev', 'pagenext'}) do
 		set_color(by_id[id], state.hovered == id and C.hover or C.button)
 	end
 
