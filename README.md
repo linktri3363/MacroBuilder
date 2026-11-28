@@ -22,8 +22,9 @@ Planned: layout templates, multi-line macros, more import/export options.
 
 - **Click an action**, then **click a slot** to place it.
 - With nothing selected, **click a filled slot** to clear it.
-- **Shift+click** a slot to pick it up, then click another slot to move or swap (works across sets and books).
-- **Right-click** cancels. **Scroll** the action list to change pages.
+- **Right-click** a filled slot to pick it up, then click another slot to move or swap (works across sets and books).
+  Shift+click also works on setups where Windower reports the Shift key.
+- **Right-click** while holding something cancels. **Scroll** the action list to change pages.
 - Click **Target** in the detail bar to cycle the selected slot's target.
 - `//mb find <text>` filters the action list; `//mb title <text>` renames the selected slot; `//mb undo` undoes.
 - Drag the title bar to move the window. **Export** writes the current book to the export folder.

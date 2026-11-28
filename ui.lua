@@ -3,8 +3,8 @@
 -- Part of MacroBuilder, by Linktri. MIT License.
 --
 -- Click an action, then click a slot to place it. With nothing selected, click a filled slot to
--- clear it. Shift+click a slot to pick it up, then click another slot to move/swap. Right-click
--- cancels. Scroll the action list to page. Everything is undoable.
+-- clear it. Right-click (or Shift+click) a slot to pick it up, then click another slot to move/swap.
+-- Right-click while holding something cancels. Scroll the action list to page. Everything is undoable.
 --------------------------------------------------------------------------------------------------
 local texts  = require('texts')
 local images = require('images')
@@ -180,11 +180,7 @@ local function click_slot(i)
 	local m = macro_at(b, s, i)
 	state.focus = i
 
-	if state.shift and not state.armed then
-		if is_filled(m) then state.armed = {move_from = {b = b, s = s, i = i}} end
-		render()
-		return
-	end
+	if state.shift and not state.armed then UI.pick_up(i) return end
 
 	if state.armed and state.armed.move_from then
 		local from = state.armed.move_from
@@ -207,6 +203,13 @@ local function click_slot(i)
 		change(b, s, i, empty_macro(), group)
 		push_undo(group)
 	end
+	render()
+end
+
+function UI.pick_up(i)
+	local m = macro_at(state.book, state.set, i)
+	state.focus = i
+	if is_filled(m) then state.armed = {move_from = {b = state.book, s = state.set, i = i}} end
 	render()
 end
 
@@ -339,7 +342,7 @@ local function build()
 
 	add('help', PAD, Y_HELP, W - 2 * PAD, HELP_H, {color = C.help, size = ctx.settings.ui.font_size - 1, text =
 		DIM .. 'Click an action, then click a slot to place it.  With nothing selected, click a filled slot to clear it.\n' ..
-		'Shift+click a slot to pick it up, then click another slot to move or swap.  Right-click cancels.  Scroll the list to page.\n' ..
+		'Right-click a slot to pick it up, then click another slot to move or swap.  Right-click again cancels.  Scroll the list to page.\n' ..
 		'//mb find <text> filters the list   //mb title <text> renames the selected slot   [?] hides this help'})
 end
 
@@ -546,7 +549,16 @@ function UI.mouse(kind, x, y, delta)
 
 	if kind == 4 or kind == 5 then   -- right down / up
 		if not inside_window(x, y) then return false end
-		if kind == 4 and state.armed then cancel() end
+		if kind == 4 then
+			if state.armed then
+				cancel()
+			else
+				-- Right-click a filled slot = pick it up to move/swap (mouse-only alternative to Shift+click).
+				local w = widget_at(x, y)
+				local i = w and w.id:match('^slot(%d+)$')
+				if i then UI.pick_up(tonumber(i)) end
+			end
+		end
 		return true
 	end
 
