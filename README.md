@@ -4,7 +4,7 @@ UI-Interface tool that allows users in game to quickly build full macro palettes
 By Linktri.
 
 ## Status
-Early development (v0.2). Working:
+Early development (v0.3). Working:
 
 - Import your existing books, read-only, from your FFXI `USER` folder
 - In-game editor that mirrors the macro palette (Ctrl/Alt 1–0, sets 1–10, all 40 books)
@@ -12,10 +12,11 @@ Early development (v0.2). Working:
 - Action list filtered to what your character can use right now: spells (main job level/JP, sub job level),
   job abilities, weapon skills for your current weapon, pet commands, usable items in inventory
 - Target cycling that only offers valid targets (`<t>`, `<stpt>`, `<stal>`, `<stpc>`, `<me>`, `<bt>`, `<stnpc>`)
-- Auto titles (8 characters), undo, export
+- Layout templates: fill a set by category (weapon skills, cures, nukes...) for any job
+- Auto titles in player style (8 characters: `Drain3`, `DivnSeal`), undo, export, backup
 - `macrofile.lua`: lossless reader/writer; untouched macros are written back byte-for-byte
 
-Planned: layout templates, multi-line macros, more import/export options.
+Planned: multi-line macros, more import/export options.
 
 ## Using the editor
 `//mb ui` opens the editor at your current job's book (see Book layout).
@@ -47,12 +48,51 @@ Actions you can use on others (Cure, Haste...) default to `<stpc>`; change `supp
 | `find <text>` | Filter the editor's action list (`//mb find` clears) |
 | `title <text>` | Rename the selected slot (8 characters max) |
 | `undo` | Undo the last edit |
+| `templates` | List layout templates (reloads the `templates` folder) |
+| `template <name>` | Apply a template to the set open in the editor |
 | `import [force]` | Read all 40 books from your macro folder (read-only); `force` discards unexported edits |
 | `books` | List books and how many macros each has |
 | `show <book> [set]` | Print a set to chat |
 | `export <book\|all>` | Write each book to its own `export/<Character>-<macro folder>/MacroBook## - <name>/` folder |
 | `folder [n\|name]` | Show or choose your character's macro folder |
 | `help toggle` | Turn on-screen click instructions on/off |
+
+## Layout templates
+The **Templates** tab lists every file in `MacroBuilder/templates/`. Hover one to see what it does; click it
+to fill the **current set**. Each slot gets the next action from its category that your job can use right
+now (strongest first for spells). Slots a template covers are overwritten; slots it leaves blank, and slots
+whose category runs out, stay as they were. One **Undo** reverses the whole template.
+
+Starter templates: **Melee, Caster, Healer, Support, Pet, Bard, Corsair**.
+
+Make your own by copying one and editing it. A template is a small Lua file:
+
+```lua
+return {
+    name = 'Melee',
+    description = 'Job abilities on Ctrl, weapon skills on Alt',
+    ctrl = {'ja', 'ja', 'ja', 'ja', 'ja', 'ja', 'ja', 'ja', 'ja', 'ja'},
+    alt  = {'ws', 'ws', 'ws', 'ws', 'ws', 'ws', 'ws', 'ws', 'ws', 'ws'},
+}
+```
+
+Use `''` to leave a slot alone. Categories:
+
+| Category | Fills with |
+|---|---|
+| `ws` | Weapon skills for your current weapon |
+| `ja` | Job abilities (main and sub) |
+| `pet` | Pet commands (Ready moves, Blood Pacts, pet orders) |
+| `item` | Usable items in your inventory |
+| `spell` | Any spell (except travel spells) |
+| `nuke` / `aoe` | Single-target / area elemental nukes |
+| `cure` / `na` / `healing` | Cures and Curagas / status removal / any healing magic |
+| `enhancing` / `enfeeble` / `dark` / `divine` | Those magic skills (travel spells excluded) |
+| `song` / `ninjutsu` / `blue` / `geo` / `summon` | Bard songs / ninjutsu / blue magic / geomancy / summons |
+| `roll` / `shot` / `dance` / `rune` / `stratagem` | COR rolls / Quick Draw / DNC dances / RUN runes, wards, effusions / SCH stratagems |
+
+Template files run in a sandbox: they can only describe a layout, not run commands or touch files,
+so shared templates are safe to drop in.
 
 ## Book layout
 `data/settings.xml` (created on first load) has a `layout` section: one book number per job

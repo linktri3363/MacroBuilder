@@ -9,7 +9,7 @@ macro folder yourself, while logged out.
 
 _addon.name     = 'MacroBuilder'
 _addon.author   = 'Linktri'
-_addon.version  = '0.2.0'
+_addon.version  = '0.3.0'
 _addon.commands = {'macrobuilder', 'mb'}
 
 require('luau')
@@ -397,6 +397,8 @@ local function cmd_help(arg)
 	msg('  find <text>         filter the editor\'s action list (//mb find to clear)')
 	msg('  title <text>        rename the selected slot (8 characters max)')
 	msg('  undo                undo the last edit')
+	msg('  templates           list layout templates (reloads the templates folder)')
+	msg('  template <name>     apply a template to the set open in the editor')
 	msg('  import              read all your books (read-only)')
 	msg('  books               list books and how many macros each has')
 	msg('  show <book> [set]   print a set to chat')
@@ -415,6 +417,8 @@ windower.register_event('addon command', function(cmd, ...)
 		ui.toggle()
 	elseif cmd == 'close' then ui.close()
 	elseif cmd == 'backup' then backup()
+	elseif cmd == 'templates' then ui.load_templates(true)
+	elseif cmd == 'template' then ui.apply_template(table.concat(args, ' '))
 	elseif cmd == 'find' then ui.find(table.concat(args, ' '))
 	elseif cmd == 'title' then ui.set_title(table.concat(args, ' '))
 	elseif cmd == 'undo' then ui.undo()

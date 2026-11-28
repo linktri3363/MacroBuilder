@@ -9,6 +9,9 @@
 local texts  = require('texts')
 local images = require('images')
 local P = require('palette')
+local T = require('templates')
+
+local UI_TABS = {'Spells', 'Abilities', 'Weapon Skills', 'Pet', 'Items', 'Templates'}
 
 local UI = {}
 
@@ -52,7 +55,7 @@ local widgets = {}   -- every clickable/drawable piece
 local by_id = {}
 local state = {
 	open = false, book = 1, set = 1, focus = nil, armed = nil, tab = 'Spells', page = 1, filter = '',
-	lists = nil, undo = {}, hovered = nil, shift = false, drag = nil, pressed = false,
+	lists = nil, undo = {}, hovered = nil, shift = false, drag = nil, pressed = false, templates = {},
 }
 
 --------------------------------------------------------------------------------------------------
@@ -154,6 +157,7 @@ local function push_undo(group)
 end
 
 local function current_list()
+	if state.tab == 'Templates' then return P.filter(state.templates, state.filter) end
 	local list = state.lists and state.lists[state.tab] or {}
 	return P.filter(list, state.filter)
 end
@@ -235,6 +239,47 @@ local function clear_focus()
 	change(state.book, state.set, i, empty_macro(), group)
 	push_undo(group)
 	render()
+end
+
+local function apply_template(tpl)
+	local b, s_ = state.book, state.set
+	local set = lib().books[b].sets[s_]
+	local plan, counts = T.plan(tpl, state.lists, set.macros, ctx.settings.ui.support_target)
+	local group = {}
+	for i = 1, 20 do
+		if plan[i] then change(b, s_, i, plan[i], group) end
+	end
+	push_undo(group)
+	state.armed, state.focus = nil, nil
+	render()
+	ctx.msg(('Applied "%s" to Book %d set %d: %d slot(s) filled. Undo reverses it.'):format(tpl.name, b, s_, counts.filled))
+	local short = {}
+	for cat, n in pairs(counts.short) do short[#short + 1] = ('%s (%d)'):format(cat, n) end
+	if #short > 0 then
+		table.sort(short)
+		ctx.msg('Not enough actions for: ' .. table.concat(short, ', ') .. ' - those slots were left as they were.')
+	end
+	for _, w in ipairs(tpl.warnings) do ctx.msg(tpl.file .. ': ' .. w) end
+end
+
+function UI.load_templates(report)
+	local list, errors = T.load_all()
+	state.templates = list
+	for _, e in ipairs(errors) do ctx.msg('Template not loaded - ' .. e) end
+	if report then
+		ctx.msg(#list .. ' template(s):')
+		for _, t in ipairs(list) do ctx.msg(('  %-10s %s'):format(t.name, t.description)) end
+	end
+	if state.open then render() end
+end
+
+function UI.apply_template(name)
+	if not state.open then ctx.msg('Open the editor (//mb ui) and pick a book and set first.') return end
+	local needle = (name or ''):lower()
+	for _, t in ipairs(state.templates) do
+		if t.name:lower() == needle or t.file:lower() == needle or t.file:lower() == needle .. '.lua' then apply_template(t) return end
+	end
+	ctx.msg('No template named "' .. tostring(name) .. '". //mb templates lists them.')
 end
 
 function UI.undo()
@@ -319,7 +364,7 @@ local function build()
 	add('clear', W - PAD - 62, Y_DETAIL, 62, ROW_H, {text = 'Clear', on_click = clear_focus})
 
 	local tx = PAD
-	for k, tab in ipairs(P.TABS) do
+	for k, tab in ipairs(UI_TABS) do
 		local w = 18 + #tab * 7
 		add('tab' .. k, tx, Y_TABS, w, ROW_H, {text = tab, data = tab,
 			on_click = function() state.tab = tab; state.page = 1; render() end})
@@ -336,7 +381,8 @@ local function build()
 			add('entry' .. n, PAD + c * (ENTRY_W + GAP), Y_LIST + r * (ENTRY_H + 2), ENTRY_W, ENTRY_H,
 				{color = C.entry, data = n, text_dy = 2, on_click = function()
 					local e = current_list()[(state.page - 1) * PER_PAGE + n]
-					if e then arm(e) end
+					if not e then return end
+					if state.tab == 'Templates' then apply_template(e) else arm(e) end
 				end})
 		end
 	end
@@ -397,7 +443,11 @@ render = function()
 
 	-- Detail strip: what you're placing, or the selected slot.
 	local detail, tgt = '', DIM .. 'Target  -'
-	if state.armed and state.armed.entry then
+	local hovered_entry = state.hovered and state.hovered:match('^entry(%d+)$')
+	local hovered_tpl = state.tab == 'Templates' and hovered_entry and list[(state.page - 1) * PER_PAGE + tonumber(hovered_entry)]
+	if hovered_tpl then
+		detail = GOLD .. hovered_tpl.name .. '\\cr  ' .. DIM .. hovered_tpl.description .. '  (click to apply to this set)'
+	elseif state.armed and state.armed.entry then
 		detail = GOLD .. 'Placing: ' .. state.armed.entry.name .. '\\cr' .. DIM .. '  - click a slot. Right-click cancels.'
 	elseif from then
 		detail = GOLD .. 'Moving ' .. slot_key(from.i) .. '\\cr' .. DIM .. '  - click a slot to move or swap. Right-click cancels.'
@@ -418,14 +468,14 @@ render = function()
 	set_color(by_id.target, state.hovered == 'target' and C.hover or C.button)
 	set_color(by_id.clear, state.hovered == 'clear' and C.hover or C.button)
 
-	for k, tab in ipairs(P.TABS) do
-		local n = state.lists and #state.lists[tab] or 0
+	for k, tab in ipairs(UI_TABS) do
+		local n = tab == 'Templates' and #state.templates or (state.lists and #state.lists[tab] or 0)
 		local wdg = by_id['tab' .. k]
 		wdg.label:text(tab)
 		set_color(wdg, tab == state.tab and C.active or (n == 0 and C.disabled or (state.hovered == wdg.id and C.hover or C.button)))
 	end
 	by_id.pagelabel.label:text(('Page %d / %d'):format(state.page, page_count()))
-	by_id.filter.label:text(state.filter ~= '' and (DIM .. 'Filter: ' .. WHITE .. state.filter) or (DIM .. #list .. ' actions'))
+	by_id.filter.label:text(state.filter ~= '' and (DIM .. 'Filter: ' .. WHITE .. state.filter) or (DIM .. #list .. (state.tab == 'Templates' and ' templates' or ' actions')))
 
 	for n = 1, PER_PAGE do
 		local wdg, e = by_id['entry' .. n], list[(state.page - 1) * PER_PAGE + n]
@@ -464,6 +514,7 @@ function UI.open(book)
 	build()
 	state.open = true
 	state.lists = P.build()
+	UI.load_templates(false)
 	if book then
 		state.book = book
 	else

@@ -73,20 +73,58 @@ end
 --------------------------------------------------------------------------------------------------
 -- Titles (8 characters max)
 --------------------------------------------------------------------------------------------------
-local TIERS = {[' II'] = 'II', [' III'] = 'III', [' IV'] = 'IV', [' V'] = 'V', [' VI'] = 'VI'}
+-- Short titles in the style players use: tiers become digits (Drain III -> Drain3); if it's still
+-- too long, small words go, then the longest word loses vowels (Weapon -> Wpn) and finally letters.
+local TIER = {II = '2', III = '3', IV = '4', V = '5', VI = '6'}
+local SMALL = {du = true, of = true, the = true, de = true, la = true, a = true}
 
 function P.title(name)
-	if #name <= 8 then return name end
-	local squeezed = name:gsub("[%s'%-:%.]", '')
-	if #squeezed <= 8 then return squeezed end
-	-- Keep a spell tier on the end: "Thundaga IV" -> "Thundg4"-style is unreadable, so "ThundaIV".
-	for suffix, short in pairs(TIERS) do
-		if name:sub(-#suffix) == suffix then
-			local base = name:sub(1, -#suffix - 1):gsub("[%s'%-:%.]", '')
-			return base:sub(1, 8 - #short) .. short
-		end
+	local words = {}
+	for w in name:gsub("[':%.]", ''):gsub('%-', ' '):gmatch('%S+') do
+		words[#words + 1] = TIER[w] or w
 	end
-	return squeezed:sub(1, 8)
+	-- Tier digits attach to the word before them.
+	for k = #words, 2, -1 do
+		if words[k]:match('^%d$') then words[k - 1] = words[k - 1] .. words[k]; table.remove(words, k) end
+	end
+	local function total() local n = 0 for _, w in ipairs(words) do n = n + #w end return n end
+	if total() <= 8 then return table.concat(words) end
+
+	-- One word: cut it, keeping any tier digit, and don't end on a dangling vowel.
+	if #words == 1 then
+		local core, digit = words[1]:match('^(.-)(%d?)$')
+		core = core:sub(1, 8 - #digit)
+		if #core > 4 and core:sub(-1):match('[aeiou]') then core = core:sub(1, -2) end
+		return core .. digit
+	end
+
+	for k = #words, 1, -1 do
+		if total() > 8 and #words > 1 and SMALL[words[k]:lower()] then table.remove(words, k) end
+	end
+
+	-- Shorten one step: drop the word's last vowel (not its first letter), else cut its last letter.
+	local function shorten(k, min)
+		local core, digit = words[k]:match('^(.-)(%d?)$')
+		if #core <= min then return false end
+		local pos
+		for c = #core, 2, -1 do if core:sub(c, c):match('[aeiou]') then pos = c; break end end
+		if pos then core = core:sub(1, pos - 1) .. core:sub(pos + 1) else core = core:sub(1, -2) end
+		words[k] = core .. digit
+		return true
+	end
+
+	-- Shorten the longest word (first one on ties) a step at a time until it fits.
+	local guard = 0
+	while total() > 8 and guard < 60 do
+		guard = guard + 1
+		local li
+		for k = 1, #words do
+			local core = words[k]:match('^(.-)%d?$')
+			if #core > 2 and (not li or #words[k] > #words[li]) then li = k end
+		end
+		if not (li and shorten(li, 2)) then break end
+	end
+	return table.concat(words):sub(1, 8)
 end
 
 --------------------------------------------------------------------------------------------------
@@ -133,7 +171,8 @@ function P.build()
 	for id, learned in pairs(known) do
 		local s = learned and res.spells[id]
 		if s and s.type ~= 'Trust' and s.en and s.en ~= '' and can_cast(s, p) then
-			table.insert(lists.Spells, {tab = 'Spells', id = id, name = s.en, targets = s.targets, kind = s.type})
+			table.insert(lists.Spells, {tab = 'Spells', id = id, name = s.en, targets = s.targets, kind = s.type,
+				skill = s.skill, mp = s.mp_cost or 0, level = (s.levels or {})[p.main_job_id] or (s.levels or {})[p.sub_job_id] or 0})
 		end
 	end
 
@@ -175,6 +214,77 @@ function P.filter(list, text)
 	local out, needle = {}, text:lower()
 	for _, e in ipairs(list) do
 		if e.name:lower():find(needle, 1, true) then out[#out + 1] = e end
+	end
+	return out
+end
+
+--------------------------------------------------------------------------------------------------
+-- Categories (used by layout templates). Each fills slots with the job's actions, strongest first.
+--------------------------------------------------------------------------------------------------
+-- Travel spells are never pulled in by templates (they'd sort to the top: they cost a lot of MP).
+local function is_travel(name)
+	return name:match('^Recall%-') or name:match('^Teleport%-') or name:match('^Warp') or name:match('^Retrace')
+		or name == 'Escape' or name == 'Tractor' or name:match('^Gravity') ~= nil and false
+end
+local function spell_skill(n) return function(e) return e.tab == 'Spells' and e.skill == n and not is_travel(e.name) end end
+local function spell_type(t) return function(e) return e.tab == 'Spells' and e.kind == t end end
+local function ja_type(...)
+	local set = {}
+	for _, t in ipairs({...}) do set[t] = true end
+	return function(e) return e.tab == 'Abilities' and set[e.kind] == true end
+end
+local NOT_AOE = {Kaustra = true}
+local function aoe(name)
+	if NOT_AOE[name] then return nil end
+	return name:match('ga%s*[IVX]*$') or name:match('ja$') or name:match('ra%s*[IVX]*$')
+end
+local function is_cure(name) return (name:match('^Cure') or name:match('^Cura') or name == 'Full Cure') and true or false end
+local NA = {Poisona = true, Paralyna = true, Blindna = true, Silena = true, Stona = true, Viruna = true, Cursna = true, Erase = true, Esuna = true, Sacrifice = true}
+
+-- by: 'power' = MP cost (then level) highest first; 'name' = alphabetical.
+P.CATEGORIES = {
+	ws        = {desc = 'Weapon skills (for your current weapon)', match = function(e) return e.tab == 'Weapon Skills' end, by = 'name'},
+	ja        = {desc = 'Job abilities (main and sub)', match = function(e) return e.tab == 'Abilities' end, by = 'name'},
+	pet       = {desc = 'Pet commands (Ready moves, Blood Pacts, pet orders)', match = function(e) return e.tab == 'Pet' end, by = 'name'},
+	item      = {desc = 'Usable items in your inventory', match = function(e) return e.tab == 'Items' end, by = 'name'},
+	spell     = {desc = 'Any spell (except travel spells)', match = function(e) return e.tab == 'Spells' and not is_travel(e.name) end, by = 'power'},
+	nuke      = {desc = 'Single-target elemental nukes', match = function(e) return e.tab == 'Spells' and e.skill == 36 and has(e.targets, 'Enemy') and not aoe(e.name) end, by = 'power'},
+	aoe       = {desc = 'Area elemental nukes (-ga, -ra, -ja)', match = function(e) return e.tab == 'Spells' and e.skill == 36 and aoe(e.name) ~= nil end, by = 'power'},
+	cure      = {desc = 'Cures and Curagas', match = function(e) return e.tab == 'Spells' and is_cure(e.name) end, by = 'power'},
+	na        = {desc = 'Status removal (-na spells, Erase, Esuna)', match = function(e) return e.tab == 'Spells' and NA[e.name] == true end, by = 'name'},
+	healing   = {desc = 'Any healing magic (cures, raises, -na)', match = spell_skill(33), by = 'power'},
+	enhancing = {desc = 'Enhancing magic (Haste, Refresh, Protect...)', match = spell_skill(34), by = 'power'},
+	enfeeble  = {desc = 'Enfeebling magic', match = spell_skill(35), by = 'power'},
+	dark      = {desc = 'Dark magic', match = spell_skill(37), by = 'power'},
+	divine    = {desc = 'Divine magic', match = spell_skill(32), by = 'power'},
+	song      = {desc = 'Bard songs', match = spell_type('BardSong'), by = 'power'},
+	ninjutsu  = {desc = 'Ninjutsu', match = spell_type('Ninjutsu'), by = 'name'},
+	blue      = {desc = 'Blue magic', match = spell_type('BlueMagic'), by = 'power'},
+	geo       = {desc = 'Geomancy (Indi-/Geo-)', match = spell_type('Geomancy'), by = 'name'},
+	summon    = {desc = 'Avatar and spirit summons', match = spell_type('SummonerPact'), by = 'name'},
+	roll      = {desc = 'Corsair rolls', match = ja_type('CorsairRoll'), by = 'name'},
+	shot      = {desc = 'Quick Draw shots', match = ja_type('CorsairShot'), by = 'name'},
+	dance     = {desc = 'Waltzes, Sambas, Jigs, Steps, Flourishes', match = ja_type('Waltz', 'Samba', 'Jig', 'Step', 'Flourish1', 'Flourish2', 'Flourish3'), by = 'name'},
+	rune      = {desc = 'Rune enchantments, Wards, Effusions', match = ja_type('Rune', 'Ward', 'Effusion'), by = 'name'},
+	stratagem = {desc = 'Scholar stratagems and arts', match = ja_type('Scholar'), by = 'name'},
+}
+
+-- Every action in a category, ordered for filling slots.
+function P.in_category(lists, cat)
+	local def = P.CATEGORIES[cat]
+	if not def or not lists then return {} end
+	local out = {}
+	for _, tab in ipairs(P.TABS) do
+		for _, e in ipairs(lists[tab] or {}) do
+			if def.match(e) then out[#out + 1] = e end
+		end
+	end
+	if def.by == 'power' then
+		table.sort(out, function(a, b)
+			if (a.mp or 0) ~= (b.mp or 0) then return (a.mp or 0) > (b.mp or 0) end
+			if (a.level or 0) ~= (b.level or 0) then return (a.level or 0) > (b.level or 0) end
+			return a.name < b.name
+		end)
 	end
 	return out
 end
