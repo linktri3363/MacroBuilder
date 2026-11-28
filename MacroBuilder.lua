@@ -187,12 +187,17 @@ local function import()
 				problems = problems + 1
 				err(('Book %d set %d unreadable (%s); treated as blank.'):format(b, s, why))
 				set = mf.empty_set()
-			elseif set.checksum_ok == false then
-				problems = problems + 1
-				err(('Book %d set %d has a bad checksum; imported anyway.'):format(b, s))
 			end
+			local in_set = 0
 			for _, m in ipairs(set.macros) do
-				if m.title ~= '' or m.lines[1] ~= '' then used = used + 1 end
+				if m.title ~= '' or m.lines[1] ~= '' then in_set = in_set + 1 end
+			end
+			used = used + in_set
+			-- A stale checksum on an EMPTY set is common and harmless (the game leaves them behind),
+			-- so only warn when the set actually has macros. Export always writes a correct checksum.
+			if set.checksum_ok == false and in_set > 0 then
+				problems = problems + 1
+				err(('Book %d set %d has a bad checksum; imported anyway (export will write a correct one).'):format(b, s))
 			end
 			book.sets[s] = set
 		end
