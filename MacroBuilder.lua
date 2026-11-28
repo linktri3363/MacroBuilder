@@ -461,7 +461,7 @@ local function cmd_help(arg)
 		msg('On-screen click instructions: ' .. (settings.ui.show_instructions and 'on' or 'off'))
 		return
 	end
-	msg('Commands (//mb or //macrobuilder):')
+	msg('MacroBuilder v' .. _addon.version .. ' - commands (//mb or //macrobuilder):')
 	msg('  ui                  open/close the editor (opens at your current job\'s book)')
 	msg('  find <text>         filter the editor\'s action list (//mb find to clear)')
 	msg('  title <text>        rename the selected slot (8 characters max)')

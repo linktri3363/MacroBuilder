@@ -3,6 +3,41 @@ UI-Interface tool that allows users in game to quickly build full macro palettes
 
 By Linktri.
 
+## Install
+You need [Windower 4](https://www.windower.net/).
+
+**Option A: download a zip (no git needed)**
+1. On this page, click the green **Code** button, then **Download ZIP**.
+2. Extract it. You'll get a folder called **`MacroBuilder-main`**.
+3. **Rename it to `MacroBuilder`.** The name has to be exactly that, or Windower won't find the addon's files.
+4. Move it into your Windower `addons` folder, e.g. `C:\Program Files (x86)\Windower\addons\MacroBuilder\`.
+   Inside it you should see `MacroBuilder.lua`, `macrofile.lua`, `palette.lua`, `templates.lua`, `ui.lua`
+   and a `templates` folder.
+
+**Option B: git / GitHub Desktop**
+Clone this repo straight into `Windower\addons\MacroBuilder` (same folder name rule).
+
+**Then, in game:**
+1. `//lua load MacroBuilder`
+2. `//mb import`. If only one character's macros are on this PC, it finds your macro folder automatically.
+   If several characters share the PC, it lists their folders with macro counts and book names;
+   pick yours with `//mb folder <number>`. The choice is saved per character.
+3. `//mb ui` opens the editor.
+
+To load it automatically every time, add this line to `Windower\scripts\init.txt`:
+
+```
+lua load MacroBuilder
+```
+
+## Updating
+- **Zip:** download the new zip and copy its files **over** your existing `MacroBuilder` folder, replacing
+  the old files. Don't delete the folder first: it holds your settings (`data`), your `backup` and
+  `export` folders, and any templates you made.
+- **git / GitHub Desktop:** pull.
+
+Then in game: `//lua reload MacroBuilder`.
+
 ## Status
 Early development (v0.4). Working:
 
@@ -33,13 +68,6 @@ Planned: multi-line macros, more import/export options.
 
 Actions you can use on others (Cure, Haste...) default to `<stpc>`; change `support_target` in
 `data/settings.xml` to `<t>` if you prefer.
-
-## Install
-1. Clone or download this repo into `Windower/addons/MacroBuilder/` (the folder must be named `MacroBuilder`).
-2. In game: `//lua load MacroBuilder`
-3. `//mb import`. If you have only one character's macros on this PC, it finds your folder automatically.
-   If several characters share the PC, it lists their folders with macro counts and book names; pick yours with `//mb folder <number>`.
-   The choice is saved per character in `data/settings.xml`.
 
 ## Commands (`//mb` or `//macrobuilder`)
 | Command | What it does |
@@ -139,6 +167,38 @@ addons/MacroBuilder/backup/<Character>-<macro folder>/2026-11-28 172244/
 
 To restore: log out and copy everything in a backup folder back into your character's `USER/<folder>`.
 Backups only read your game folder.
+
+## Troubleshooting
+| What you see | What to do |
+|---|---|
+| `//lua load MacroBuilder` says the addon isn't found | The folder must be named exactly `MacroBuilder` (a zip extracts as `MacroBuilder-main`) and sit directly in `Windower\addons\`. |
+| `Lua runtime error ... module 'palette' not found` (or `ui`, `templates`, `macrofile`) | Some files are missing. Re-download and copy all files into the `MacroBuilder` folder. |
+| `//mb ui` just prints the command list | You're running an old copy. Update, then `//lua reload MacroBuilder`. |
+| `No macro folders found` | Your macros are in your FFXI install's `USER` folder, e.g. `C:\Program Files (x86)\PlayOnline\SquareEnix\FINAL FANTASY XI\USER\`. Each character has a folder with a short code name (like `1a2b3c`). Set yours with `//mb folder 1a2b3c`. |
+| It picked the wrong character | `//mb folder` lists every character's folder with its macro count and first book names; choose with `//mb folder <number>`. |
+| A spell or ability is missing | The list shows what your **current** job can use (main job level and job points, sub job level). Change jobs to build another job's book. Gear-only spells are marked `(gear)`. |
+| Weapon skills are missing | Equip each weapon type once on that job; MacroBuilder records the weapon skills as you do. `//mb ws` shows what's recorded. |
+| The window is off screen or too big | Close it, then edit `pos` (x, y) and `font_size` in `MacroBuilder\data\settings.xml`, and `//lua reload MacroBuilder`. |
+| Windows asks for permission when copying files into the game folder | Normal when the game is under Program Files; click Continue. |
+| My macros didn't change after copying | Copy only while **logged out**, into the folder named in the export folder (`export\<Character>-<folder>\`). The game can overwrite macro files that change while you're logged in. |
+| `Book N set N has a bad checksum` | That set has macros and a damaged checksum. It's imported anyway, and exporting writes a correct one. |
+| Undo everything I copied in | Log out and copy your newest backup (`backup\<Character>-<folder>\<date time>\`) back into your macro folder. |
+
+## Known limitations
+- One action per macro (one line). Multi-line macros you already have are imported and kept, but the editor
+  only builds single-line ones.
+- The action list follows your current job, not the book you're viewing. FFXI only tells addons about the
+  current job's abilities.
+- Weapon skills are learned by equipping each weapon type once per job.
+- Book names can't be edited in the editor yet.
+- Export writes files; copying them into the game folder is up to you (by design, for safety).
+
+## Reporting a problem
+Open an issue on this repo (or tell Linktri) with:
+- the MacroBuilder version (`//mb help` shows it),
+- the exact red text from chat, if any,
+- your screen resolution and a screenshot of the editor if it's a display problem,
+- whether you installed by zip or git.
 
 ## Safety
 MacroBuilder never writes to your game's `USER` folder. It only exports to its own folder;
