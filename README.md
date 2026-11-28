@@ -19,6 +19,28 @@ Planned (v1):
 - Layout templates and a configurable book layout
 - Single-action macros only in v1
 
+## Install
+1. Clone or download this repo into `Windower/addons/MacroBuilder/` (the folder must be named `MacroBuilder`).
+2. In game: `//lua load MacroBuilder`
+3. `//mb import`. If you have only one character's macros on this PC, it finds your folder automatically.
+   If several characters share the PC, it lists their folders with macro counts and book names; pick yours with `//mb folder <number>`.
+   The choice is saved per character in `data/settings.xml`.
+
+## Commands (`//mb` or `//macrobuilder`)
+| Command | What it does |
+|---|---|
+| `import` | Read all 40 books from your macro folder (read-only) |
+| `books` | List books and how many macros each has |
+| `show <book> [set]` | Print a set to chat |
+| `export <book\|all>` | Write books to `addons/MacroBuilder/export/<Character>/` |
+| `folder [n\|name]` | Show or choose your character's macro folder |
+| `help toggle` | Turn on-screen click instructions on/off |
+
+## Book layout
+`data/settings.xml` (created on first load) has a `layout` section: one book number per job
+(default: job-ID order, WAR = 1 ... RUN = 22), `overflow_start` (first book used when a job runs out of room;
+0 = none) and `utility_book` (0 = none). Change them to match how you organize your books.
+
 ## Safety
 MacroBuilder never writes to your game's `USER` folder. It exports to its own folder;
 copy the files into your character's macro folder **while logged out**.

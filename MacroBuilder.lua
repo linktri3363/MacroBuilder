@@ -1,0 +1,291 @@
+--[[
+MacroBuilder - build FFXI macro palettes in game.
+Copyright (c) 2026 Linktri @ Asura. MIT License (see LICENSE).
+
+SAFETY: MacroBuilder only READS your game's USER folder. Everything it writes goes to
+<Windower>/addons/MacroBuilder/export/<Character>/. Copy those files into your character's
+macro folder yourself, while logged out.
+]]
+
+_addon.name     = 'MacroBuilder'
+_addon.author   = 'Linktri @ Asura'
+_addon.version  = '0.1.0'
+_addon.commands = {'macrobuilder', 'mb'}
+
+require('luau')
+local config = require('config')
+local mf = require('macrofile')
+
+--------------------------------------------------------------------------------------------------
+-- Settings. Saved to data/settings.xml; config gives each character its own section automatically.
+--------------------------------------------------------------------------------------------------
+local defaults = {
+	-- Name of this character's folder inside <FFXI>/USER/ (e.g. "1a2b3c"). Blank = auto-detect.
+	user_folder = '',
+	-- Where exports go, relative to the addon folder.
+	export_folder = 'export',
+	-- Book layout. mode 'job' = one book per job; the generator/UI use these numbers.
+	layout = {
+		mode = 'job',
+		-- Default: books 1-22 in job-ID order. Change any number to match your own setup.
+		WAR = 1, MNK = 2, WHM = 3, BLM = 4, RDM = 5, THF = 6, PLD = 7, DRK = 8, BST = 9, BRD = 10, RNG = 11,
+		SAM = 12, NIN = 13, DRG = 14, SMN = 15, BLU = 16, COR = 17, PUP = 18, DNC = 19, SCH = 20, GEO = 21, RUN = 22,
+		-- First book used when a job runs out of room (0 = no overflow books).
+		overflow_start = 23,
+		-- Optional shared book for trusts/items/etc. (0 = none).
+		utility_book = 0,
+	},
+	ui = {
+		show_instructions = true,   -- on-screen click instructions (toggle: //mb help toggle)
+	},
+}
+
+local settings
+
+--------------------------------------------------------------------------------------------------
+-- Paths
+--------------------------------------------------------------------------------------------------
+local function slashes(p) return (p:gsub('\\', '/')) end
+local function with_slash(p) p = slashes(p); return p:sub(-1) == '/' and p or p .. '/' end
+
+local function user_root()
+	return with_slash(windower.ffxi_path) .. 'USER/'
+end
+
+local function export_root()
+	local name = (windower.ffxi.get_player() or {}).name or 'Unknown'
+	return with_slash(windower.addon_path) .. with_slash(settings.export_folder) .. name .. '/'
+end
+
+-- Hard guard: never allow a write path inside the game folder.
+local function safe_write_dir(dir)
+	local d, game = slashes(dir):lower(), with_slash(windower.ffxi_path):lower()
+	return d:sub(1, #game) ~= game
+end
+
+local function ensure_dir(dir)
+	-- Create each level (create_dir isn't recursive everywhere).
+	local path = slashes(dir):match('^/') and '/' or ''
+	for part in slashes(dir):gmatch('[^/]+') do
+		path = path .. part .. '/'
+		if not windower.dir_exists(path) then windower.create_dir(path) end
+	end
+	return windower.dir_exists(dir)
+end
+
+--------------------------------------------------------------------------------------------------
+-- Character folder detection
+--------------------------------------------------------------------------------------------------
+local function msg(text, color) windower.add_to_chat(color or 207, '[MacroBuilder] ' .. text) end
+local function err(text) msg(text, 167) end
+
+local function is_macro_folder(dir)
+	return windower.file_exists(dir .. 'mcr.ttl') or windower.file_exists(dir .. 'mcr.dat')
+end
+
+-- All character folders under USER that contain macro files: { {name=, books=preview}, ... }
+local function find_character_folders()
+	local found = {}
+	if not windower.get_dir then return found end
+	local ok, entries = pcall(windower.get_dir, user_root())
+	if not ok or type(entries) ~= 'table' then return found end
+	for _, e in ipairs(entries) do
+		local name = slashes(e):gsub('/$', '')
+		if name ~= '.' and name ~= '..' and is_macro_folder(user_root() .. name .. '/') then
+			local names = mf.read_book_names(user_root() .. name .. '/')
+			local preview = {}
+			for i = 1, mf.BOOKS do
+				if names[i] ~= '' and not names[i]:match('^Book%d+$') then preview[#preview + 1] = names[i] end
+				if #preview == 3 then break end
+			end
+			local count = 0
+			for b = 1, mf.BOOKS do
+				for st = 1, mf.SETS do
+					local f = io.open(user_root() .. name .. '/' .. mf.set_filename(b, st), 'rb')
+					if f then
+						local set = mf.parse_set(f:read('*a')); f:close()
+						if set then for _, m in ipairs(set.macros) do if m.title ~= '' or m.lines[1] ~= '' then count = count + 1 end end end
+					end
+				end
+			end
+			found[#found + 1] = {name = name, preview = count .. ' macros' .. (#preview > 0 and ('; ' .. table.concat(preview, ', ')) or '')}
+		end
+	end
+	table.sort(found, function(a, b) return a.name < b.name end)
+	return found
+end
+
+-- Returns the macro folder path for this character, or nil (and prints what to do).
+local function macro_dir(quiet)
+	if settings.user_folder ~= '' then
+		local dir = user_root() .. settings.user_folder .. '/'
+		if is_macro_folder(dir) then return dir end
+		if not quiet then err('Saved folder "' .. settings.user_folder .. '" has no macro files. Run //mb folder to pick again.') end
+		return nil
+	end
+	local found = find_character_folders()
+	if #found == 1 then
+		settings.user_folder = found[1].name
+		settings:save()
+		if not quiet then msg('Using macro folder USER/' .. found[1].name .. ' (only one found; saved for this character).') end
+		return user_root() .. found[1].name .. '/'
+	end
+	if not quiet then
+		if #found == 0 then
+			err('No macro folders found in ' .. user_root() .. '. Set yours with //mb folder <name>.')
+		else
+			msg(#found .. ' characters have macro folders here. Pick yours with //mb folder <number>:')
+			msg('(Tip: the macro count and book names below should match what you see in your in-game macro palette.)')
+			for i, f in ipairs(found) do msg(('  %d. %s  (%s)'):format(i, f.name, f.preview ~= '' and f.preview or 'no book names')) end
+		end
+	end
+	return nil
+end
+
+--------------------------------------------------------------------------------------------------
+-- Library (imported books live here; the UI edits this, export writes it out)
+--------------------------------------------------------------------------------------------------
+local library = nil   -- { names = {1..40}, heads = {...}, books = {1..40 = {sets = {1..10}}}, source = dir }
+
+local function import()
+	local dir = macro_dir()
+	if not dir then return false end
+	local names, heads = mf.read_book_names(dir)
+	local lib = {names = names, heads = heads, books = {}, source = dir}
+	local used, problems = 0, 0
+	for b = 1, mf.BOOKS do
+		local book = {sets = {}}
+		for s = 1, mf.SETS do
+			local set, why = mf.read_set(dir, b, s)
+			if not set then
+				problems = problems + 1
+				err(('Book %d set %d unreadable (%s); treated as blank.'):format(b, s, why))
+				set = mf.empty_set()
+			elseif set.checksum_ok == false then
+				problems = problems + 1
+				err(('Book %d set %d has a bad checksum; imported anyway.'):format(b, s))
+			end
+			for _, m in ipairs(set.macros) do
+				if m.title ~= '' or m.lines[1] ~= '' then used = used + 1 end
+			end
+			book.sets[s] = set
+		end
+		lib.books[b] = book
+	end
+	library = lib
+	msg(('Imported 40 books (%d macros in use)%s. Nothing in your game folder was changed.')
+		:format(used, problems > 0 and (', ' .. problems .. ' warning(s)') or ''))
+	return true
+end
+
+local function export(which)
+	if not library then err('Nothing imported yet. Run //mb import first.') return end
+	local dir = export_root()
+	if not safe_write_dir(dir) then err('Export folder is inside the game folder; refusing to write.') return end
+	if not ensure_dir(dir) then err('Could not create ' .. dir) return end
+	local books = {}
+	if which == 'all' or not which then
+		for b = 1, mf.BOOKS do books[#books + 1] = b end
+	else
+		local b = tonumber(which)
+		if not b or b < 1 or b > mf.BOOKS then err('Usage: //mb export <1-40|all>') return end
+		books[1] = b
+	end
+	for _, b in ipairs(books) do
+		local ok, e = mf.write_book(dir, b, library.books[b])
+		if not ok then err('Export failed on book ' .. b .. ': ' .. tostring(e)) return end
+	end
+	local ok, e = mf.write_book_names(dir, library.names, library.heads)
+	if not ok then err('Writing book names failed: ' .. tostring(e)) return end
+	msg(('Exported %d book(s) to %s'):format(#books, dir))
+	msg('Copy them into your USER/' .. (settings.user_folder ~= '' and settings.user_folder or '<folder>') .. ' folder while logged out.')
+end
+
+--------------------------------------------------------------------------------------------------
+-- Commands
+--------------------------------------------------------------------------------------------------
+local function cmd_books()
+	if not library then err('Nothing imported yet. Run //mb import first.') return end
+	for b = 1, mf.BOOKS do
+		local n = 0
+		for s = 1, mf.SETS do
+			for _, m in ipairs(library.books[b].sets[s].macros) do
+				if m.title ~= '' or m.lines[1] ~= '' then n = n + 1 end
+			end
+		end
+		local default_name = library.names[b] == '' or library.names[b]:match('^Book%d+$')
+		if n > 0 or not default_name then
+			msg(('%2d. %-15s %3d macros'):format(b, library.names[b] ~= '' and library.names[b] or '(unnamed)', n))
+		end
+	end
+end
+
+local function cmd_show(book, set_n)
+	if not library then err('Nothing imported yet. Run //mb import first.') return end
+	book, set_n = tonumber(book), tonumber(set_n) or 1
+	if not book or book < 1 or book > mf.BOOKS or set_n < 1 or set_n > mf.SETS then err('Usage: //mb show <book 1-40> [set 1-10]') return end
+	msg(('Book %d (%s), set %d:'):format(book, library.names[book], set_n))
+	local set = library.books[book].sets[set_n]
+	for i = 1, mf.MACROS do
+		local m = set.macros[i]
+		if m.title ~= '' or m.lines[1] ~= '' then
+			local key = (i <= 10 and 'Ctrl ' or 'Alt ') .. ((i - 1) % 10 + 1)
+			msg(('  %-7s %-8s  %s'):format(key, m.title, mf.display_line(m.lines[1])))
+		end
+	end
+end
+
+local function cmd_folder(arg)
+	local found = find_character_folders()
+	if not arg then
+		msg('Current: ' .. (settings.user_folder ~= '' and ('USER/' .. settings.user_folder) or '(not set)'))
+		if #found == 0 then msg('No macro folders detected; set one with //mb folder <name>.') end
+		for i, f in ipairs(found) do msg(('  %d. %s  (%s)'):format(i, f.name, f.preview ~= '' and f.preview or 'no book names')) end
+		return
+	end
+	local pick = tonumber(arg) and found[tonumber(arg)] and found[tonumber(arg)].name or arg
+	if pick:find('[/\\%.]') then err('Folder name only, no paths.') return end
+	if not is_macro_folder(user_root() .. pick .. '/') then err('USER/' .. pick .. ' has no macro files.') return end
+	settings.user_folder = pick
+	settings:save()
+	library = nil
+	msg('Macro folder set to USER/' .. pick .. ' for this character. Run //mb import.')
+end
+
+local function cmd_help(arg)
+	if arg == 'toggle' then
+		settings.ui.show_instructions = not settings.ui.show_instructions
+		settings:save()
+		msg('On-screen click instructions: ' .. (settings.ui.show_instructions and 'on' or 'off'))
+		return
+	end
+	msg('Commands (//mb or //macrobuilder):')
+	msg('  import              read all your books (read-only)')
+	msg('  books               list books and how many macros each has')
+	msg('  show <book> [set]   print a set to chat')
+	msg('  export <book|all>   write books to the MacroBuilder export folder')
+	msg('  folder [n|name]     show or choose your character\'s macro folder')
+	msg('  help toggle         turn on-screen click instructions on/off')
+end
+
+windower.register_event('addon command', function(cmd, ...)
+	cmd = cmd and cmd:lower() or 'help'
+	local args = {...}
+	if not settings then err('Log in to a character first.') return end
+	if cmd == 'import' then import()
+	elseif cmd == 'books' then cmd_books()
+	elseif cmd == 'show' then cmd_show(args[1], args[2])
+	elseif cmd == 'export' then export(args[1] and args[1]:lower())
+	elseif cmd == 'folder' then cmd_folder(args[1])
+	else cmd_help(args[1] and args[1]:lower()) end
+end)
+
+local function on_ready()
+	settings = config.load(defaults)
+	library = nil
+end
+
+windower.register_event('load', function()
+	if windower.ffxi.get_info().logged_in then on_ready() end
+end)
+windower.register_event('login', function() coroutine.schedule(on_ready, 2) end)
