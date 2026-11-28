@@ -1,6 +1,6 @@
 --------------------------------------------------------------------------------------------------
 -- macrofile.lua - reader/writer for FFXI macro files (mcr*.dat, mcr.ttl, mcr_2.ttl)
--- Part of MacroBuilder. Linktri @ Asura.
+-- Part of MacroBuilder, by Linktri.
 --
 -- File layout (verified against 243 real books, Nov 2026):
 --   mcr*.dat  7624 bytes = 24-byte header + 20 macros x 380 bytes. One file = one macro SET.

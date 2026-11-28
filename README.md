@@ -1,7 +1,7 @@
 # MacroBuilder
 UI-Interface tool that allows users in game to quickly build full macro palettes.
 
-By Linktri @ Asura.
+By Linktri.
 
 ## Status
 Early development. Done so far:

@@ -1,6 +1,6 @@
 --[[
 MacroBuilder - build FFXI macro palettes in game.
-Copyright (c) 2026 Linktri @ Asura. MIT License (see LICENSE).
+Copyright (c) 2026 Linktri. MIT License (see LICENSE).
 
 SAFETY: MacroBuilder only READS your game's USER folder. Everything it writes goes to
 <Windower>/addons/MacroBuilder/export/<Character>/. Copy those files into your character's
@@ -8,7 +8,7 @@ macro folder yourself, while logged out.
 ]]
 
 _addon.name     = 'MacroBuilder'
-_addon.author   = 'Linktri @ Asura'
+_addon.author   = 'Linktri'
 _addon.version  = '0.1.0'
 _addon.commands = {'macrobuilder', 'mb'}
 
