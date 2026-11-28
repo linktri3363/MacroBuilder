@@ -9,12 +9,13 @@ macro folder yourself, while logged out.
 
 _addon.name     = 'MacroBuilder'
 _addon.author   = 'Linktri'
-_addon.version  = '0.1.0'
+_addon.version  = '0.2.0'
 _addon.commands = {'macrobuilder', 'mb'}
 
 require('luau')
 local config = require('config')
 local mf = require('macrofile')
+local ui = require('ui')
 
 --------------------------------------------------------------------------------------------------
 -- Settings. Saved to data/settings.xml; config gives each character its own section automatically.
@@ -36,7 +37,12 @@ local defaults = {
 		utility_book = 0,
 	},
 	ui = {
-		show_instructions = true,   -- on-screen click instructions (toggle: //mb help toggle)
+		show_instructions = true,   -- on-screen click instructions (toggle: [?] button or //mb help toggle)
+		pos = {x = 200, y = 160},   -- editor window position (drag the title bar to move it)
+		font = 'Consolas',
+		font_size = 10,
+		-- Default target for actions you can use on other players (Cure, Haste...): '<stpc>' or '<t>'.
+		support_target = '<stpc>',
 	},
 }
 
@@ -146,6 +152,26 @@ end
 -- Library (imported books live here; the UI edits this, export writes it out)
 --------------------------------------------------------------------------------------------------
 local library = nil   -- { names = {1..40}, heads = {...}, books = {1..40 = {sets = {1..10}}}, source = dir }
+local baseline = {}   -- [book] = signature of the book as last imported/exported
+
+-- A book is "dirty" when its macros differ from what was imported or last exported
+-- (so undoing every edit clears it again).
+local function book_sig(b)
+	local parts = {}
+	for s = 1, mf.SETS do
+		for _, m in ipairs(library.books[b].sets[s].macros) do
+			parts[#parts + 1] = m.title
+			for j = 1, mf.LINES do parts[#parts + 1] = m.lines[j] or '' end
+		end
+	end
+	return table.concat(parts, '\0')
+end
+local function is_dirty(b) return library ~= nil and book_sig(b) ~= baseline[b] end
+local function dirty_any()
+	if not library then return false end
+	for b = 1, mf.BOOKS do if is_dirty(b) then return true end end
+	return false
+end
 
 local function import()
 	local dir = macro_dir()
@@ -173,6 +199,8 @@ local function import()
 		lib.books[b] = book
 	end
 	library = lib
+	baseline = {}
+	for b = 1, mf.BOOKS do baseline[b] = book_sig(b) end
 	msg(('Imported 40 books (%d macros in use)%s. Nothing in your game folder was changed.')
 		:format(used, problems > 0 and (', ' .. problems .. ' warning(s)') or ''))
 	return true
@@ -197,6 +225,8 @@ local function export(which)
 	end
 	local ok, e = mf.write_book_names(dir, library.names, library.heads)
 	if not ok then err('Writing book names failed: ' .. tostring(e)) return end
+	for _, b in ipairs(books) do baseline[b] = book_sig(b) end
+	if ui.is_open() then ui.render() end
 	msg(('Exported %d book(s) to %s'):format(#books, dir))
 	msg('Copy them into your USER/' .. (settings.user_folder ~= '' and settings.user_folder or '<folder>') .. ' folder while logged out.')
 end
@@ -260,6 +290,10 @@ local function cmd_help(arg)
 		return
 	end
 	msg('Commands (//mb or //macrobuilder):')
+	msg('  ui                  open/close the editor (opens at your current job\'s book)')
+	msg('  find <text>         filter the editor\'s action list (//mb find to clear)')
+	msg('  title <text>        rename the selected slot (8 characters max)')
+	msg('  undo                undo the last edit')
 	msg('  import              read all your books (read-only)')
 	msg('  books               list books and how many macros each has')
 	msg('  show <book> [set]   print a set to chat')
@@ -272,7 +306,20 @@ windower.register_event('addon command', function(cmd, ...)
 	cmd = cmd and cmd:lower() or 'help'
 	local args = {...}
 	if not settings then err('Log in to a character first.') return end
-	if cmd == 'import' then import()
+	if cmd == 'ui' or cmd == 'open' or cmd == 'edit' then
+		if dirty_any() and ui.is_open() then msg('Closing; unexported edits stay in memory until you reload or re-import.') end
+		ui.toggle()
+	elseif cmd == 'close' then ui.close()
+	elseif cmd == 'find' then ui.find(table.concat(args, ' '))
+	elseif cmd == 'title' then ui.set_title(table.concat(args, ' '))
+	elseif cmd == 'undo' then ui.undo()
+	elseif cmd == 'import' then
+		if dirty_any() and args[1] ~= 'force' then
+			err('You have unexported edits. Export them first, or //mb import force to discard them.')
+			return
+		end
+		import()
+		if ui.is_open() then ui.open() end
 	elseif cmd == 'books' then cmd_books()
 	elseif cmd == 'show' then cmd_show(args[1], args[2])
 	elseif cmd == 'export' then export(args[1] and args[1]:lower())
@@ -282,8 +329,35 @@ end)
 
 local function on_ready()
 	settings = config.load(defaults)
-	library = nil
+	library, baseline = nil, {}
+	ui.init({
+		settings = settings,
+		mf = mf,
+		msg = msg,
+		is_dirty = is_dirty,
+		library = function() return library end,
+		ensure_library = function() return library ~= nil or import() end,
+		export = function(book) export(tostring(book)) end,
+	})
 end
+
+windower.register_event('mouse', function(kind, x, y, delta, blocked)
+	if blocked or not settings then return end
+	return ui.mouse(kind, x, y, delta)
+end)
+
+windower.register_event('keyboard', function(dik, down)
+	if settings then ui.keyboard(dik, down) end
+end)
+
+windower.register_event('job change', function()
+	if settings and ui.is_open() then coroutine.schedule(function() ui.open() end, 1) end
+end)
+
+windower.register_event('logout', function()
+	if settings then ui.close() end
+	settings = nil
+end)
 
 windower.register_event('load', function()
 	if windower.ffxi.get_info().logged_in then on_ready() end

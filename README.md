@@ -4,20 +4,32 @@ UI-Interface tool that allows users in game to quickly build full macro palettes
 By Linktri.
 
 ## Status
-Early development. Done so far:
+Early development (v0.2). Working:
 
-- **macrofile.lua** — reader/writer for FFXI macro files (`mcr*.dat` sets, `mcr.ttl` / `mcr_2.ttl` book names).
-  Lossless: macros you don't touch are written back byte-for-byte. Verified against 243 real macro sets.
+- Import your existing books, read-only, from your FFXI `USER` folder
+- In-game editor that mirrors the macro palette (Ctrl/Alt 1–0, sets 1–10, all 40 books)
+- Click-match editing with on-screen instructions (toggle with the **?** button)
+- Action list filtered to what your character can use right now: spells (main job level/JP, sub job level),
+  job abilities, weapon skills for your current weapon, pet commands, usable items in inventory
+- Target cycling that only offers valid targets (`<t>`, `<stpt>`, `<stal>`, `<stpc>`, `<me>`, `<bt>`, `<stnpc>`)
+- Auto titles (8 characters), undo, export
+- `macrofile.lua`: lossless reader/writer; untouched macros are written back byte-for-byte
 
-Planned (v1):
+Planned: layout templates, multi-line macros, more import/export options.
 
-- Import your existing books (read-only from your FFXI `USER` folder)
-- In-game overlay that mirrors the macro palette (Ctrl/Alt 1–0, sets 1–10, books)
-- Click-match editing: click an action, then click a slot; on-screen click instructions with a toggle
-- Action palette filtered to what your character can use (spells, JAs, WSs, pet commands, items)
-- Target cycling with only valid targets (`<t>`, `<me>`, `<stpc>`, `<stnpc>`, ...)
-- Layout templates and a configurable book layout
-- Single-action macros only in v1
+## Using the editor
+`//mb ui` opens the editor at your current job's book (see Book layout).
+
+- **Click an action**, then **click a slot** to place it.
+- With nothing selected, **click a filled slot** to clear it.
+- **Shift+click** a slot to pick it up, then click another slot to move or swap (works across sets and books).
+- **Right-click** cancels. **Scroll** the action list to change pages.
+- Click **Target** in the detail bar to cycle the selected slot's target.
+- `//mb find <text>` filters the action list; `//mb title <text>` renames the selected slot; `//mb undo` undoes.
+- Drag the title bar to move the window. **Export** writes the current book to the export folder.
+
+Actions you can use on others (Cure, Haste...) default to `<stpc>`; change `support_target` in
+`data/settings.xml` to `<t>` if you prefer.
 
 ## Install
 1. Clone or download this repo into `Windower/addons/MacroBuilder/` (the folder must be named `MacroBuilder`).
@@ -29,7 +41,11 @@ Planned (v1):
 ## Commands (`//mb` or `//macrobuilder`)
 | Command | What it does |
 |---|---|
-| `import` | Read all 40 books from your macro folder (read-only) |
+| `ui` | Open/close the editor |
+| `find <text>` | Filter the editor's action list (`//mb find` clears) |
+| `title <text>` | Rename the selected slot (8 characters max) |
+| `undo` | Undo the last edit |
+| `import [force]` | Read all 40 books from your macro folder (read-only); `force` discards unexported edits |
 | `books` | List books and how many macros each has |
 | `show <book> [set]` | Print a set to chat |
 | `export <book\|all>` | Write books to `addons/MacroBuilder/export/<Character>/` |
