@@ -348,12 +348,19 @@ end
 --------------------------------------------------------------------------------------------------
 local function short(s, n) return #s <= n and s or (s:sub(1, n - 1) .. '~') end
 
+-- How many characters fit on one line of a slot (Consolas is ~0.75 x font size px per char).
+local function slot_chars()
+	local size = ctx.settings.ui.font_size - 1
+	return math.max(8, math.floor((SLOT_W - 6) / (0.75 * size)))
+end
+
 local function slot_text(m)
 	if not is_filled(m) then return '' end
 	local line = ctx.mf.display_line(m.lines[1] or '')
 	local action = line:match('"([^"]+)"') or line
 	local target = line:match('(<%a+>)%s*$') or ''
-	return WHITE .. m.title .. '\\cr\n' .. DIM .. short(action, 11) .. ' ' .. target .. '\\cr'
+	local room = slot_chars() - (#target > 0 and (#target + 1) or 0)
+	return WHITE .. m.title .. '\\cr\n' .. DIM .. short(action, math.max(3, room)) .. (#target > 0 and (' ' .. target) or '') .. '\\cr'
 end
 
 render = function()
