@@ -185,7 +185,13 @@ function P.build(learned_ws)
 	local p = windower.ffxi.get_player()
 	if not p then return lists end
 
-	local known = windower.ffxi.get_spells() or {}
+	-- Gear-granted spells only count as "known" while the gear is equipped, so include them for any
+	-- job that can cast them (by level) whether or not the gear is on right now.
+	local known = {}
+	for id, learned in pairs(windower.ffxi.get_spells() or {}) do known[id] = learned end
+	for id, sp in pairs(res.spells) do
+		if sp.en and P.GEAR_SPELLS[sp.en] then known[id] = true end
+	end
 	for id, learned in pairs(known) do
 		local s = learned and res.spells[id]
 		if s and s.type ~= 'Trust' and s.en and s.en ~= '' and can_cast(s, p) then
