@@ -211,11 +211,16 @@ local function import()
 	return true
 end
 
+-- Folder for one book: "MacroBook08 - DarkKnight" (number zero-padded so folders sort in order).
+local function book_folder(b)
+	local name = (library.names[b] or ''):gsub('[^%w%s%-_]', ''):gsub('^%s+', ''):gsub('%s+$', '')
+	return ('MacroBook%02d'):format(b) .. (name ~= '' and (' - ' .. name) or '')
+end
+
 local function export(which)
 	if not library then err('Nothing imported yet. Run //mb import first.') return end
-	local dir = export_root()
-	if not safe_write_dir(dir) then err('Export folder is inside the game folder; refusing to write.') return end
-	if not ensure_dir(dir) then err('Could not create ' .. dir) return end
+	local root = export_root()
+	if not safe_write_dir(root) then err('Export folder is inside the game folder; refusing to write.') return end
 	local books = {}
 	if which == 'all' or not which then
 		for b = 1, mf.BOOKS do books[#books + 1] = b end
@@ -225,15 +230,22 @@ local function export(which)
 		books[1] = b
 	end
 	for _, b in ipairs(books) do
+		local dir = root .. book_folder(b) .. '/'
+		if not ensure_dir(dir) then err('Could not create ' .. dir) return end
 		local ok, e = mf.write_book(dir, b, library.books[b])
 		if not ok then err('Export failed on book ' .. b .. ': ' .. tostring(e)) return end
 	end
-	local ok, e = mf.write_book_names(dir, library.names, library.heads)
+	-- Book names (mcr.ttl / mcr_2.ttl) cover all 40 books, so they get their own folder.
+	local names_dir = root .. 'BookNames/'
+	if not ensure_dir(names_dir) then err('Could not create ' .. names_dir) return end
+	local ok, e = mf.write_book_names(names_dir, library.names, library.heads)
 	if not ok then err('Writing book names failed: ' .. tostring(e)) return end
 	for _, b in ipairs(books) do baseline[b] = book_sig(b) end
 	if ui.is_open() then ui.render() end
-	msg(('Exported %d book(s) to %s'):format(#books, dir))
-	msg('Copy them into your USER/' .. (settings.user_folder ~= '' and settings.user_folder or '<folder>') .. ' folder while logged out.')
+	local where = #books == 1 and (root .. book_folder(books[1]) .. '/') or root
+	msg(('Exported %d book(s) to %s'):format(#books, where))
+	msg('To use them: log out, then copy the .dat files from a MacroBook folder into your USER/' ..
+		(settings.user_folder ~= '' and settings.user_folder or '<folder>') .. ' folder.')
 end
 
 --------------------------------------------------------------------------------------------------

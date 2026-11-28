@@ -49,7 +49,7 @@ Actions you can use on others (Cure, Haste...) default to `<stpc>`; change `supp
 | `import [force]` | Read all 40 books from your macro folder (read-only); `force` discards unexported edits |
 | `books` | List books and how many macros each has |
 | `show <book> [set]` | Print a set to chat |
-| `export <book\|all>` | Write books to `addons/MacroBuilder/export/<Character>/` |
+| `export <book\|all>` | Write each book to its own `export/<Character>/MacroBook## - <name>/` folder |
 | `folder [n\|name]` | Show or choose your character's macro folder |
 | `help toggle` | Turn on-screen click instructions on/off |
 
@@ -58,9 +58,22 @@ Actions you can use on others (Cure, Haste...) default to `<stpc>`; change `supp
 (default: job-ID order, WAR = 1 ... RUN = 22), `overflow_start` (first book used when a job runs out of room;
 0 = none) and `utility_book` (0 = none). Change them to match how you organize your books.
 
+## Exporting
+Each book is exported to its own folder:
+
+```
+addons/MacroBuilder/export/<Character>/
+    MacroBook08 - DarkKnight/   mcr70.dat ... mcr79.dat   (the book's 10 sets)
+    MacroBook19 - Dancer/       mcr180.dat ... mcr189.dat
+    BookNames/                  mcr.ttl, mcr_2.ttl         (names of all 40 books)
+```
+
+To use a book: **log out**, back up your character's `USER/<folder>`, then copy the `.dat` files from the
+MacroBook folder into it. You only need `BookNames` if you changed book names.
+
 ## Safety
-MacroBuilder never writes to your game's `USER` folder. It exports to its own folder;
-copy the files into your character's macro folder **while logged out**.
+MacroBuilder never writes to your game's `USER` folder. It only exports to its own folder;
+you copy the files in yourself **while logged out**.
 
 ## Macro file format (reference)
 - `mcr*.dat`: 7624 bytes = 24-byte header (version, 4 unknown bytes, MD5 of the rest) + 20 macros × 380 bytes.
