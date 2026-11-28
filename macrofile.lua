@@ -175,21 +175,20 @@ function M.build_set(set)
 	for i = 1, M.MACROS do
 		local mac = set.macros[i] or M.empty_macro()
 		if mac.raw and unchanged(mac) then
-			parts[i] = mac.raw
-			goto continue
+			parts[i] = mac.raw   -- untouched: copy the original 380 bytes exactly
+		else
+			local ok, why = M.check_title(mac.title or '')
+			if not ok then error(fmt('macro %d: %s', i, why), 2) end
+			local p = {mac.lead or '\0\0\0\0'}
+			for j = 1, M.LINES do
+				local line = (mac.lines and mac.lines[j]) or ''
+				ok, why = M.check_line(line)
+				if not ok then error(fmt('macro %d line %d: %s', i, j, why), 2) end
+				p[#p + 1] = pad(line, M.LINE_SIZE)
+			end
+			p[#p + 1] = pad(mac.title or '', M.TITLE_SIZE)
+			parts[i] = table.concat(p)
 		end
-		local ok, why = M.check_title(mac.title or '')
-		if not ok then error(fmt('macro %d: %s', i, why), 2) end
-		local p = {mac.lead or '\0\0\0\0'}
-		for j = 1, M.LINES do
-			local line = (mac.lines and mac.lines[j]) or ''
-			ok, why = M.check_line(line)
-			if not ok then error(fmt('macro %d line %d: %s', i, j, why), 2) end
-			p[#p + 1] = pad(line, M.LINE_SIZE)
-		end
-		p[#p + 1] = pad(mac.title or '', M.TITLE_SIZE)
-		parts[i] = table.concat(p)
-		::continue::
 	end
 	local body = table.concat(parts)
 	local v = set.version or 1
