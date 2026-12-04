@@ -87,6 +87,40 @@ Actions you can use on others (Cure, Haste...) default to `<stpc>`; change `supp
 | `folder [n\|name]` | Show or choose your character's macro folder |
 | `help toggle` | Turn on-screen click instructions on/off |
 
+
+## Blue Mage: one macro book per bluGuide preset
+If you use [bluGuide](https://github.com/linktri3363/BluGuide), `//mb blu all` builds a macro book for every
+bluGuide preset that has a book number (the built-in presets use books 24-30; presets you save in bluGuide get
+31-38 automatically), and exports them like any other book. Copy them in at your next logout.
+When you load a preset in bluGuide, it switches to that preset's book for you.
+
+| Set | Ctrl | Alt |
+|---|---|---|
+| 1 | BLU job abilities | Spells 1-10 |
+| 2 | Unbridled spells (Unbridled Learning, `/wait 1`, the spell) | Spells 11-20 |
+| 3 | /WAR | /SAM |
+| 4 | /NIN | /NIN |
+| 5 | /DNC | /DNC |
+| 6 | /RDM | /WHM |
+| 7 | /SCH | /BLM |
+| 8 | /THF | /DRK |
+| 9 | Sword weapon skills | Sword and club weapon skills |
+| 10 | A copy of set 10 from your main BLU book (items, warps) | |
+
+- **Home keys:** a spell in more than one built-in preset sits on the same key in every book, so switching
+  presets never moves it. A preset without that spell leaves the key blank.
+- **Your titles:** macro titles reuse the ones you already gave the same spell or ability in your books.
+- Every macro uses only the game's own commands (`/ja`, `/ma`, `/ws`, `/item`, `/wait`).
+- MacroBuilder won't overwrite a book that has other macros in it (anything not titled `BLU...`) unless you add
+  `force`.
+
+| Command | What it does |
+|---|---|
+| `blu list` | Show bluGuide's presets and their books |
+| `blu all` | Build and export every preset's book |
+| `blu <book or preset name>` | Build and export one |
+| `bluguide <folder>` | bluGuide's folder name in `addons` (default `bluguide`) |
+
 ## Layout templates
 The **Templates** tab lists every file in `MacroBuilder/templates/`. Hover one to see what it does; click it
 to fill the **current set**. Each slot gets the next action from its category that your job can use right

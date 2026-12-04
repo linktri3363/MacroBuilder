@@ -9,13 +9,14 @@ macro folder yourself, while logged out.
 
 _addon.name     = 'MacroBuilder'
 _addon.author   = 'Linktri'
-_addon.version  = '0.4.0'
+_addon.version  = '0.5.0'
 _addon.commands = {'macrobuilder', 'mb'}
 
 require('luau')
 local config = require('config')
 local mf = require('macrofile')
 local ui = require('ui')
+local blu = require('blubooks')
 
 --------------------------------------------------------------------------------------------------
 -- Settings. Saved to data/settings.xml; config gives each character its own section automatically.
@@ -25,6 +26,8 @@ local defaults = {
 	user_folder = '',
 	-- Where exports go, relative to the addon folder.
 	export_folder = 'export',
+	-- bluGuide's folder name inside Windower/addons (for //mb blu: one macro book per bluGuide preset).
+	bluguide_folder = 'bluguide',
 	-- Book layout. mode 'job' = one book per job; the generator/UI use these numbers.
 	layout = {
 		mode = 'job',
@@ -278,7 +281,9 @@ local function export(which)
 	local root = export_root()
 	if not safe_write_dir(root) then err('Export folder is inside the game folder; refusing to write.') return end
 	local books = {}
-	if which == 'all' or not which then
+	if type(which) == 'table' then
+		books = which
+	elseif which == 'all' or not which then
 		for b = 1, mf.BOOKS do books[#books + 1] = b end
 	else
 		local b = tonumber(which)
@@ -306,6 +311,59 @@ local function export(which)
 	end
 	msg('To install: log out, then copy the .dat files into ' .. win_path(user_dir()))
 	msg('Full steps (backup, undo): HOW TO INSTALL.txt in the export folder.')
+end
+
+--------------------------------------------------------------------------------------------------
+-- //mb blu: build a macro book for each bluGuide preset that has a book number, and export them.
+--------------------------------------------------------------------------------------------------
+local function cmd_blu(args)
+	local force = args[#args] and args[#args]:lower() == 'force'
+	if force then table.remove(args) end
+	local arg = table.concat(args, ' ')
+	if not library and not import() then return end
+	local dir = with_slash(windower.addon_path) .. '../' .. settings.bluguide_folder .. '/'
+	local presets, warnings = blu.read_presets(dir)
+	if #presets == 0 then
+		err('No bluGuide presets found in ' .. win_path(dir) .. '. Install bluGuide, or set its folder name: //mb bluguide <folder>')
+		return
+	end
+	if arg == '' or arg:lower() == 'list' then
+		msg('bluGuide presets and their macro books (//mb blu all builds them all):')
+		for _, p in ipairs(presets) do
+			msg(('  %-22s %s%s'):format(p.name, p.book and ('book ' .. p.book) or 'no book', p.user and '  (yours)' or ''))
+		end
+		return
+	end
+	local learned = windower.ffxi.get_spells() or {}
+	local home = blu.home_keys(presets, learned)
+	local chosen = {}
+	for _, p in ipairs(presets) do
+		if p.book and (arg:lower() == 'all' or tostring(p.book) == arg or p.name:lower() == arg:lower()) then chosen[#chosen + 1] = p end
+	end
+	if #chosen == 0 then err('No preset with a book matches "' .. arg .. '". //mb blu list shows them.') return end
+
+	local your_titles = blu.collect_titles(library)
+	local main = library.books[settings.layout.BLU or 16]
+	local set10 = main and main.sets[10]
+	local built = {}
+	for _, p in ipairs(chosen) do
+		local b = p.book
+		if b < 1 or b > mf.BOOKS then
+			err(p.name .. ': book ' .. b .. ' is out of range (1-40).')
+		elseif blu.used(library.books[b]) and not (library.names[b] or ''):match('^BLU') and not force then
+			err(('Book %d (%s) already has macros that aren\'t a BLU preset book; skipped. "//mb blu %s force" replaces it.')
+				:format(b, library.names[b] or '?', p.name))
+		else
+			local book, info = blu.build(p, home, learned, settings.ui.support_target, set10, warnings, your_titles)
+			library.books[b] = book
+			library.names[b] = blu.title(p)
+			built[#built + 1] = b
+			msg(('Built book %d "%s": %d spells%s.'):format(b, library.names[b], info.count,
+				#info.overflow > 0 and (', ' .. #info.overflow .. ' left out (no room)') or ''))
+		end
+	end
+	for _, w in ipairs(warnings) do err(w) end
+	if #built > 0 then export(built) end
 end
 
 -- Copies every macro file from the game's macro folder (READ-ONLY) into a new timestamped folder:
@@ -473,6 +531,7 @@ local function cmd_help(arg)
 	msg('  books               list books and how many macros each has')
 	msg('  show <book> [set]   print a set to chat')
 	msg('  export <book|all>   write books to the MacroBuilder export folder')
+	msg('  blu [list|all|<book>|<preset>]  build + export a BLU book for each bluGuide preset')
 	msg('  backup              copy your current macro files into the MacroBuilder backup folder')
 	msg('  folder [n|name]     show or choose your character\'s macro folder')
 	msg('  help toggle         turn on-screen click instructions on/off')
@@ -503,6 +562,10 @@ windower.register_event('addon command', function(cmd, ...)
 	elseif cmd == 'books' then cmd_books()
 	elseif cmd == 'show' then cmd_show(args[1], args[2])
 	elseif cmd == 'export' then export(args[1] and args[1]:lower())
+	elseif cmd == 'blu' then cmd_blu(args)
+	elseif cmd == 'bluguide' then
+		if args[1] then settings.bluguide_folder = args[1]; settings:save() end
+		msg('bluGuide folder: addons/' .. settings.bluguide_folder)
 	elseif cmd == 'folder' then cmd_folder(args[1])
 	else cmd_help(args[1] and args[1]:lower()) end
 end)
