@@ -235,15 +235,33 @@ local function lookup(cmd, name)
 	elseif cmd == '/item' then return res.items:with('en', name) end
 end
 
+-- True if `title` is a shortened form of `name`: same first letter, and its letters appear in the
+-- name in order (digits are ignored, so Cure4 counts for Cure IV). "SuddnLng" counts for Sudden Lunge;
+-- a nickname like "Stun" on Tail Slap or "Haste" on Erratic Flutter doesn't.
+local function abbreviates(title, name)
+	local t = title:lower():gsub('[^%a]', '')
+	local n = name:lower():gsub('[^%a]', '')
+	if t == '' or t:sub(1, 1) ~= n:sub(1, 1) then return false end
+	local pos = 1
+	for i = 1, #t do
+		pos = n:find(t:sub(i, i), pos, true)
+		if not pos then return false end
+		pos = pos + 1
+	end
+	return true
+end
+B.abbreviates = abbreviates
+
 -- Titles you already use: "<command> <name>" -> title, collected from your imported books.
--- Generated macros reuse your title for the same action, so the BLU books read like your others.
+-- Generated macros reuse your title for the same action, so the BLU books read like your others,
+-- but only when it's a short form of the real name (nicknames get a title made from the name).
 function B.collect_titles(library)
 	local titles, count = {}, {}
 	for b = 1, mf.BOOKS do
 		for _, set in ipairs(library.books[b] and library.books[b].sets or {}) do
 			for _, m in ipairs(set.macros) do
 				local cmd, name = (m.lines[1] or ''):match('^(/%a+) "([^"]+)"')
-				if cmd and m.title ~= '' then
+				if cmd and m.title ~= '' and abbreviates(m.title, name) then
 					cmd = ({['/magic'] = '/ma', ['/jobability'] = '/ja', ['/weaponskill'] = '/ws'})[cmd] or cmd
 					local key = cmd .. ' ' .. name:lower()
 					count[key] = count[key] or {}
