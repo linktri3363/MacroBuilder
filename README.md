@@ -11,8 +11,8 @@ You need [Windower 4](https://www.windower.net/).
 2. Extract it. You'll get a folder called **`MacroBuilder-main`**.
 3. **Rename it to `MacroBuilder`.** The name has to be exactly that, or Windower won't find the addon's files.
 4. Move it into your Windower `addons` folder, e.g. `C:\Program Files (x86)\Windower\addons\MacroBuilder\`.
-   Inside it you should see `MacroBuilder.lua`, `macrofile.lua`, `palette.lua`, `templates.lua`, `ui.lua`
-   and a `templates` folder.
+   Inside it you should see `MacroBuilder.lua`, `macrofile.lua`, `palette.lua`, `templates.lua`, `ui.lua`,
+   `linkui.lua` and a `templates` folder.
 
 **Option B: git / GitHub Desktop**
 Clone this repo straight into `Windower\addons\MacroBuilder` (same folder name rule).
@@ -247,4 +247,7 @@ you copy the files in yourself **while logged out**.
 - Auto-translate phrases are 6-byte tokens: `FD 02 02 <cat> <id> FD`.
 
 ## Tests
+`linkui.lua` is a copy of the shared LinkUI window toolkit (also used by bluGuide, AutoControl and Forge).
+Its version is at the top of the file.
+
 `pip install lupa` then `python tests/roundtrip.py <folder with your mcr*.dat files>` (reads only; writes to a temp folder).

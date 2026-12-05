@@ -6,8 +6,7 @@
 -- clear it. Right-click (or Shift+click) a slot to pick it up, then click another slot to move/swap.
 -- Right-click while holding something cancels. Scroll the action list to page. Everything is undoable.
 --------------------------------------------------------------------------------------------------
-local texts  = require('texts')
-local images = require('images')
+local ui = require('linkui')   -- shared window toolkit (copy of the LinkUI library)
 local P = require('palette')
 local T = require('templates')
 
@@ -32,84 +31,47 @@ local Y_HELP = Y_LIST + ROWS * (ENTRY_H + 2) + GAP
 local HELP_H = 52
 local PER_PAGE = COLS * ROWS
 
-local C = {
-	window   = {225, 16, 20, 28},
-	bar      = {255, 34, 42, 60},
-	button   = {255, 46, 56, 78},
-	hover    = {255, 72, 88, 120},
-	active   = {255, 74, 96, 140},
-	slot     = {255, 28, 34, 46},
-	filled   = {255, 40, 52, 72},
-	focus    = {255, 62, 82, 112},
+-- Shared LinkUI colors, plus MacroBuilder's own
+local C = ui.palette({
 	drop     = {255, 70, 110, 60},
 	armed    = {255, 150, 118, 36},
 	entry    = {255, 34, 42, 58},
-	help     = {230, 26, 32, 44},
-	disabled = {255, 36, 40, 48},
-}
+})
 
 local WHITE, DIM, GOLD = '\\cs(235,235,235)', '\\cs(150,160,180)', '\\cs(255,210,110)'
 
 local ctx            -- {settings, library(), ensure_library(), export(book), backup(), is_dirty(book), learned_ws(), mf, msg}
-local widgets = {}   -- every clickable/drawable piece
-local by_id = {}
 local state = {
 	open = false, book = 1, set = 1, focus = nil, armed = nil, tab = 'Spells', page = 1, filter = '',
-	lists = nil, undo = {}, hovered = nil, shift = false, drag = nil, pressed = false, templates = {},
+	lists = nil, undo = {}, shift = false, templates = {},
 }
 
 --------------------------------------------------------------------------------------------------
 -- Widgets
 --------------------------------------------------------------------------------------------------
-local function origin() return ctx.settings.ui.pos.x, ctx.settings.ui.pos.y end
-
-local function text_settings(x, y, size)
-	return {
-		pos = {x = x, y = y},
-		bg = {visible = false},
-		flags = {draggable = false},
-		text = {font = ctx.settings.ui.font, size = size or ctx.settings.ui.font_size, red = 235, green = 235, blue = 235,
-			stroke = {width = 1, alpha = 160, red = 0, green = 0, blue = 0}},
-	}
-end
-
-local function add(id, x, y, w, h, opts)
-	opts = opts or {}
-	local ox, oy = origin()
-	local wdg = {id = id, x = x, y = y, w = w, h = h, color = opts.color or C.button, on_click = opts.on_click,
-		visible = opts.visible, data = opts.data, text_dy = opts.text_dy}
-	wdg.box = images.new({pos = {x = ox + x, y = oy + y}, size = {width = w, height = h}, draggable = false,
-		color = {alpha = wdg.color[1], red = wdg.color[2], green = wdg.color[3], blue = wdg.color[4]}, texture = {fit = false}})
-	if opts.label ~= false then
-		wdg.label = texts.new(opts.text or '', text_settings(ox + x + 4, oy + y + (opts.text_dy or 3), opts.size))
-	end
-	widgets[#widgets + 1] = wdg
-	by_id[id] = wdg
-	return wdg
-end
-
-local function set_color(wdg, c)
-	wdg.box:color(c[2], c[3], c[4])
-	wdg.box:alpha(c[1])
-end
-
-local function place_widgets()
-	local ox, oy = origin()
-	for _, wdg in ipairs(widgets) do
-		wdg.box:pos(ox + wdg.x, oy + wdg.y)
-		if wdg.label then wdg.label:pos(ox + wdg.x + 4, oy + wdg.y + (wdg.text_dy or 3)) end
-	end
-end
-
 local function help_visible() return ctx.settings.ui.show_instructions end
 
 local function window_h() return help_visible() and (Y_HELP + HELP_H + PAD) or (Y_HELP) end
 
-local function is_shown(wdg)
-	if wdg.id == 'help' then return help_visible() end
-	if wdg.id == 'bg' then return true end
-	return wdg.visible ~= false
-end
+local render
+local cancel_or_pick_up, wheel   -- defined under Input
+
+-- The window: dragging, hover, clicks and the mouse wheel are handled by LinkUI.
+local win = ui.window{
+	pos = function() return ctx.settings.ui.pos end,
+	save = function() ctx.settings:save() end,
+	width = W,
+	height = function() return window_h() end,
+	font = function() return ctx.settings.ui.font, ctx.settings.ui.font_size end,
+	title_h = ROW_H,
+	render = function() render() end,
+	on_right = function(x, y, w) cancel_or_pick_up(w) end,
+	on_wheel = function(x, y, delta) return wheel(x, y, delta) end,
+}
+local widgets, by_id = win.list, win.by_id
+local function add(id, x, y, w, h, opts) return win:add(id, x, y, w, h, opts) end
+local set_color = ui.set_color
+local function place_widgets() win:place() end
 
 --------------------------------------------------------------------------------------------------
 -- Data access
@@ -167,7 +129,6 @@ local function page_count() return math.max(1, math.ceil(#current_list() / PER_P
 --------------------------------------------------------------------------------------------------
 -- Actions
 --------------------------------------------------------------------------------------------------
-local render
 
 local function arm(entry)
 	if state.armed and state.armed.entry == entry then state.armed = nil else state.armed = {entry = entry} end
@@ -387,7 +348,7 @@ local function build()
 		end
 	end
 
-	add('help', PAD, Y_HELP, W - 2 * PAD, HELP_H, {color = C.help, size = ctx.settings.ui.font_size - 1, text =
+	add('help', PAD, Y_HELP, W - 2 * PAD, HELP_H, {color = C.help, size = ctx.settings.ui.font_size - 1, visible = help_visible, text =
 		DIM .. 'Click an action, then click a slot to place it.  With nothing selected, click a filled slot to clear it.\n' ..
 		'Right-click a slot to pick it up, then click another slot to move or swap.  Right-click again cancels.  Scroll the list to page.\n' ..
 		'//mb find <text> filters the list   //mb title <text> renames the selected slot   [?] hides this help'})
@@ -427,7 +388,7 @@ render = function()
 	by_id.title.label:text(WHITE .. 'MacroBuilder' .. (ctx.is_dirty(state.book) and (GOLD .. '   * unsaved changes in this book (Export to save)') or '') .. '\\cr')
 	by_id.bookname.label:text(('Book %d: %s'):format(state.book, name))
 
-	for s = 1, 10 do set_color(by_id['set' .. s], s == state.set and C.active or (state.hovered == 'set' .. s and C.hover or C.button)) end
+	for s = 1, 10 do set_color(by_id['set' .. s], s == state.set and C.active or (win.hovered == 'set' .. s and C.hover or C.button)) end
 
 	local from = state.armed and state.armed.move_from
 	for i = 1, 20 do
@@ -435,15 +396,15 @@ render = function()
 		wdg.label:text(slot_text(m))
 		local c = is_filled(m) and C.filled or C.slot
 		if from and from.b == state.book and from.s == state.set and from.i == i then c = C.armed
-		elseif state.armed and state.hovered == wdg.id then c = C.drop
+		elseif state.armed and win.hovered == wdg.id then c = C.drop
 		elseif state.focus == i then c = C.focus
-		elseif state.hovered == wdg.id then c = C.hover end
+		elseif win.hovered == wdg.id then c = C.hover end
 		set_color(wdg, c)
 	end
 
 	-- Detail strip: what you're placing, or the selected slot.
 	local detail, tgt = '', DIM .. 'Target  -'
-	local hovered_entry = state.hovered and state.hovered:match('^entry(%d+)$')
+	local hovered_entry = win.hovered and win.hovered:match('^entry(%d+)$')
 	local hovered_tpl = state.tab == 'Templates' and hovered_entry and list[(state.page - 1) * PER_PAGE + tonumber(hovered_entry)]
 	if hovered_tpl then
 		detail = GOLD .. hovered_tpl.name .. '\\cr  ' .. DIM .. hovered_tpl.description .. '  (click to apply to this set)'
@@ -466,14 +427,14 @@ render = function()
 	end
 	by_id.detail.label:text(detail)
 	by_id.target.label:text(tgt)
-	set_color(by_id.target, state.hovered == 'target' and C.hover or C.button)
-	set_color(by_id.clear, state.hovered == 'clear' and C.hover or C.button)
+	set_color(by_id.target, win.hovered == 'target' and C.hover or C.button)
+	set_color(by_id.clear, win.hovered == 'clear' and C.hover or C.button)
 
 	for k, tab in ipairs(UI_TABS) do
 		local n = tab == 'Templates' and #state.templates or (state.lists and #state.lists[tab] or 0)
 		local wdg = by_id['tab' .. k]
 		wdg.label:text(tab)
-		set_color(wdg, tab == state.tab and C.active or (n == 0 and C.disabled or (state.hovered == wdg.id and C.hover or C.button)))
+		set_color(wdg, tab == state.tab and C.active or (n == 0 and C.disabled or (win.hovered == wdg.id and C.hover or C.button)))
 	end
 	by_id.pagelabel.label:text(('Page %d / %d'):format(state.page, page_count()))
 	local count_text = DIM .. #list .. (state.tab == 'Templates' and ' templates' or ' actions')
@@ -485,21 +446,15 @@ render = function()
 		wdg.visible = e ~= nil
 		if e then
 			wdg.label:text(short(e.label or e.name, 26))
-			set_color(wdg, (state.armed and state.armed.entry == e) and C.armed or (state.hovered == wdg.id and C.hover or C.entry))
+			set_color(wdg, (state.armed and state.armed.entry == e) and C.armed or (win.hovered == wdg.id and C.hover or C.entry))
 		end
 	end
 
 	for _, id in ipairs({'helpbtn', 'close', 'bookprev', 'booknext', 'backup', 'undo', 'export', 'pageprev', 'pagenext'}) do
-		set_color(by_id[id], state.hovered == id and C.hover or C.button)
+		set_color(by_id[id], win.hovered == id and C.hover or C.button)
 	end
 
-	for _, wdg in ipairs(widgets) do
-		if is_shown(wdg) then
-			wdg.box:show(); if wdg.label then wdg.label:show() end
-		else
-			wdg.box:hide(); if wdg.label then wdg.label:hide() end
-		end
-	end
+	win:apply_visibility()
 end
 
 --------------------------------------------------------------------------------------------------
@@ -516,6 +471,7 @@ function UI.open(book)
 	if not ctx.ensure_library() then return end
 	build()
 	state.open = true
+	win:open()
 	state.lists = P.build(ctx.learned_ws())
 	UI.load_templates(false)
 	if book then
@@ -531,16 +487,14 @@ function UI.open(book)
 end
 
 function UI.close()
-	state.open, state.armed, state.drag = false, nil, nil
-	for _, wdg in ipairs(widgets) do
-		wdg.box:hide(); if wdg.label then wdg.label:hide() end
-	end
+	state.open, state.armed = false, nil
+	win:close()
 end
 
 function UI.toggle() if state.open then UI.close() else UI.open() end end
 function UI.is_open() return state.open end
 function UI.state() return state end
-function UI.rect(id) local w = by_id[id]; local ox, oy = origin(); return w and {ox + w.x + w.w / 2, oy + w.y + w.h / 2} end
+function UI.rect(id) local x, y = win:center(id); return x and {x, y} end
 function UI.render() render() end
 function UI.widget(id) return by_id[id] end   -- for tests
 function UI.ctx() return ctx end             -- for tests
@@ -548,83 +502,30 @@ function UI.ctx() return ctx end             -- for tests
 --------------------------------------------------------------------------------------------------
 -- Input
 --------------------------------------------------------------------------------------------------
-local function inside_window(x, y)
-	local ox, oy = origin()
-	return x >= ox and x <= ox + W and y >= oy and y <= oy + window_h()
+-- Right-click: while holding something, cancel. Otherwise right-click a filled slot to pick it up
+-- (to move or swap it; a mouse-only alternative to Shift+click).
+cancel_or_pick_up = function(w)
+	if state.armed then
+		cancel()
+	else
+		local i = w and w.id:match('^slot(%d+)$')
+		if i then UI.pick_up(tonumber(i)) end
+	end
 end
 
-local function widget_at(x, y)
-	local ox, oy = origin()
-	for k = #widgets, 1, -1 do
-		local wdg = widgets[k]
-		if wdg.on_click and is_shown(wdg) and x >= ox + wdg.x and x <= ox + wdg.x + wdg.w and y >= oy + wdg.y and y <= oy + wdg.y + wdg.h then
-			return wdg
-		end
+-- The wheel pages the action list
+wheel = function(x, y, delta)
+	local _, oy = win:origin()
+	if y >= oy + Y_LIST and y < oy + Y_HELP then
+		go_page(delta > 0 and -1 or 1)
+		return true
 	end
-	return nil
+	return false
 end
 
 function UI.mouse(kind, x, y, delta)
 	if not state.open then return false end
-
-	if kind == 0 then   -- move
-		if state.drag then
-			ctx.settings.ui.pos.x, ctx.settings.ui.pos.y = x - state.drag.dx, y - state.drag.dy
-			place_widgets()
-			return true
-		end
-		local w = inside_window(x, y) and widget_at(x, y)
-		local id = w and w.id or nil
-		if id ~= state.hovered then state.hovered = id; render() end
-		return false
-	end
-
-	if kind == 1 then   -- left down
-		if not inside_window(x, y) then return false end
-		state.pressed = true
-		local ox, oy = origin()
-		if y <= oy + ROW_H and not widget_at(x, y) then
-			state.drag = {dx = x - ox, dy = y - oy}
-		end
-		return true
-	end
-
-	if kind == 2 then   -- left up
-		if not state.pressed then return false end
-		state.pressed = false
-		if state.drag then
-			state.drag = nil
-			ctx.settings:save()
-			return true
-		end
-		local w = widget_at(x, y)
-		if w then w.on_click() end
-		return true
-	end
-
-	if kind == 4 or kind == 5 then   -- right down / up
-		if not inside_window(x, y) then return false end
-		if kind == 4 then
-			if state.armed then
-				cancel()
-			else
-				-- Right-click a filled slot = pick it up to move/swap (mouse-only alternative to Shift+click).
-				local w = widget_at(x, y)
-				local i = w and w.id:match('^slot(%d+)$')
-				if i then UI.pick_up(tonumber(i)) end
-			end
-		end
-		return true
-	end
-
-	if kind == 10 then   -- wheel
-		local ox, oy = origin()
-		if inside_window(x, y) and y >= oy + Y_LIST and y < oy + Y_HELP then
-			go_page(delta > 0 and -1 or 1)
-			return true
-		end
-	end
-	return false
+	return win:mouse(kind, x, y, delta)
 end
 
 function UI.keyboard(dik, down)
