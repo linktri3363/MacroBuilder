@@ -55,7 +55,7 @@ Early development (v0.4). Working:
 Planned: multi-line macros, more import/export options.
 
 ## Using the editor
-`//mb ui` opens the editor at your current job's book (see Book layout).
+`//mb ui` opens the editor at your current job's book (see Book layout). Or click the gold **Macro** One-Touch Button (bottom-left, in the row with the Hub, EB2, SB, Trust and DI buttons). Drag it anywhere; drop it near another of those buttons and it snaps flush beside, above or below it. **[Btn]** in the editor's title bar turns it on or off.
 
 - **Click an action**, then **click a slot** to place it.
 - With nothing selected, **click a filled slot** to clear it.
@@ -73,6 +73,7 @@ Actions you can use on others (Cure, Haste...) default to `<stpc>`; change `supp
 | Command | What it does |
 |---|---|
 | `ui` | Open/close the editor |
+| `button [on\|off\|reset]` | The gold Macro One-Touch Button: turn it on/off, or put it back at its starting spot |
 | `backup` | Copy your current macro files into `backup/<Character>-<folder>/<date time>/` (also the **Backup** button) |
 | `find <text>` | Filter the editor's action list (`//mb find` clears) |
 | `title <text>` | Rename the selected slot (8 characters max) |

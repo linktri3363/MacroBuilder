@@ -43,6 +43,8 @@ local defaults = {
 	learned_ws = {},
 	ui = {
 		show_instructions = true,   -- on-screen click instructions (toggle: [?] button or //mb help toggle)
+		show_button = true,         -- the gold "Macro" One-Touch Button (toggle: [Btn] in the title bar or //mb button)
+		button = {x = -9999, y = -9999},   -- its spot (-9999 = the starting spot, in the row with Hub, EB2...)
 		pos = {x = 200, y = 160},   -- editor window position (drag the title bar to move it)
 		font = 'Consolas',
 		font_size = 10,
@@ -521,6 +523,7 @@ local function cmd_help(arg)
 	end
 	msg('MacroBuilder v' .. _addon.version .. ' - commands (//mb or //macrobuilder):')
 	msg('  ui                  open/close the editor (opens at your current job\'s book)')
+	msg('  button [on|off|reset]  the gold Macro button that opens the editor ([Btn] in the title bar too)')
 	msg('  find <text>         filter the editor\'s action list (//mb find to clear)')
 	msg('  title <text>        rename the selected slot (8 characters max)')
 	msg('  undo                undo the last edit')
@@ -545,6 +548,14 @@ windower.register_event('addon command', function(cmd, ...)
 		if dirty_any() and ui.is_open() then msg('Closing; unexported edits stay in memory until you reload or re-import.') end
 		ui.toggle()
 	elseif cmd == 'close' then ui.close()
+	elseif cmd == 'button' then
+		local v = (args[1] or ''):lower()
+		if v == 'reset' then ui.button_reset(); msg('Macro button moved back to its starting spot.')
+		else
+			local on = (v == 'on') or (v ~= 'off' and settings.ui.show_button == false)
+			ui.set_button(on)
+			msg('Macro button ' .. (on and 'on (click it to open the editor; drag to move it).' or 'off. //mb ui still opens the editor.'))
+		end
 	elseif cmd == 'backup' then backup()
 	elseif cmd == 'templates' then ui.load_templates(true)
 	elseif cmd == 'ws' then learn_ws(true); cmd_ws()
@@ -585,6 +596,7 @@ local function on_ready()
 		learned_ws = function() local p = windower.ffxi.get_player(); return p and learned_ids(p.main_job) or {} end,
 	})
 	learn_ws(true)
+	ui.button_refresh()
 end
 
 windower.register_event('mouse', function(kind, x, y, delta, blocked)

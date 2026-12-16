@@ -70,6 +70,29 @@ local win = ui.window{
 }
 local widgets, by_id = win.list, win.by_id
 local function add(id, x, y, w, h, opts) return win:add(id, x, y, w, h, opts) end
+
+--------------------------------------------------------------------------------------------------
+-- One-Touch Button: the gold "Macro" button that opens/closes the editor. Same look as the Hub,
+-- EB2, SB, Trust and DI buttons; drag it anywhere, drop it near another one to snap to it.
+-- The [Btn] toggle in the title bar (or //mb button) turns it on or off.
+--------------------------------------------------------------------------------------------------
+local otb = ui.launcher{
+	name = 'Macro', label = 'Macro', default_x = 360,
+	pos = function() return ctx and ctx.settings.ui.button end,
+	set_pos = function(p) if ctx then ctx.settings.ui.button = p end end,
+	enabled = function() return (ctx and ctx.settings and ctx.settings.ui.show_button ~= false) == true end,
+	on_click = function() UI.toggle() end,
+	save = function() if ctx then ctx.settings:save() end end,
+}
+UI.button = otb
+function UI.button_refresh() otb:refresh() end
+function UI.button_reset() otb:reset() end
+function UI.set_button(on)
+	ctx.settings.ui.show_button = on
+	ctx.settings:save()
+	otb:refresh()
+	if state.open then render() end
+end
 local set_color = ui.set_color
 local function place_widgets() win:place() end
 
@@ -295,6 +318,8 @@ local function build()
 	built = true
 	add('bg', 0, 0, W, 10, {color = C.window, label = false})
 	add('title', 0, Y_TITLE, W, ROW_H, {color = C.bar, text = 'MacroBuilder'})
+	add('otbtn', W - 86, Y_TITLE + 2, 30, ROW_H - 4, {text = 'Btn', center = true, on_click = function()
+		UI.set_button(ctx.settings.ui.show_button == false) end})
 	add('helpbtn', W - 52, Y_TITLE + 2, 22, ROW_H - 4, {text = '?', text_dy = 1, on_click = function()
 		ctx.settings.ui.show_instructions = not ctx.settings.ui.show_instructions
 		ctx.settings:save(); render() end})
@@ -453,6 +478,10 @@ render = function()
 	for _, id in ipairs({'helpbtn', 'close', 'bookprev', 'booknext', 'backup', 'undo', 'export', 'pageprev', 'pagenext'}) do
 		set_color(by_id[id], win.hovered == id and C.hover or C.button)
 	end
+	-- [Btn]: gold when the One-Touch Button is on, dim when it's off
+	local on = ctx.settings.ui.show_button ~= false
+	win:set_text('otbtn', (on and ui.GOLD or ui.DIM) .. 'Btn')
+	set_color(by_id.otbtn, win.hovered == 'otbtn' and C.hover or C.button)
 
 	win:apply_visibility()
 end
@@ -524,6 +553,7 @@ wheel = function(x, y, delta)
 end
 
 function UI.mouse(kind, x, y, delta)
+	if otb:mouse(kind, x, y, delta) then return true end
 	if not state.open then return false end
 	return win:mouse(kind, x, y, delta)
 end
