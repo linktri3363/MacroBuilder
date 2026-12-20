@@ -119,7 +119,7 @@ local function empty_macro() return {title = '', lines = {'', '', '', '', '', ''
 local function resolve_entry(m)
 	if m.entry then return m.entry, m.target end
 	local line = m.lines and m.lines[1] or ''
-	local cmd, name, target = line:match('^(/%a+)%s+"([^"]+)"%s+(<%a+>)%s*$')
+	local cmd, name, target = line:match('^(/%a+)%s+"([^"]+)"%s+(<%w+>)%s*$')
 	if not name or not state.lists then return nil end
 	for _, tab in ipairs(P.TABS) do
 		for _, e in ipairs(state.lists[tab]) do
@@ -201,13 +201,13 @@ function UI.pick_up(i)
 	render()
 end
 
-local function cycle_target()
+local function cycle_target(step)
 	local i = state.focus
 	if not i then return end
 	local m = macro_at(state.book, state.set, i)
 	local entry, target = resolve_entry(m)
 	if not entry then ctx.msg('This slot\'s action can\'t be target-cycled (custom or auto-translate text).') return end
-	local nm = P.make_macro(entry, P.next_target(entry.targets, target))
+	local nm = P.make_macro(entry, P.next_target(entry.targets, target, step))
 	nm.title = m.title ~= '' and m.title or nm.title
 	for j = 2, 6 do nm.lines[j] = m.lines[j] or '' end
 	local group = {}
@@ -346,7 +346,8 @@ local function build()
 	end
 
 	add('detail', PAD, Y_DETAIL, W - 2 * PAD - 190, ROW_H, {color = C.slot})
-	add('target', W - PAD - 186, Y_DETAIL, 120, ROW_H, {on_click = cycle_target})
+	add('target', W - PAD - 186, Y_DETAIL, 120, ROW_H, {on_click = function() cycle_target(1) end,
+		on_right = function() cycle_target(-1) end})   -- click: next target, right-click: back one
 	add('clear', W - PAD - 62, Y_DETAIL, 62, ROW_H, {text = 'Clear', on_click = clear_focus})
 
 	local tx = PAD
@@ -394,7 +395,7 @@ local function slot_text(m)
 	if not is_filled(m) then return '' end
 	local line = ctx.mf.display_line(m.lines[1] or '')
 	local action = line:match('"([^"]+)"') or line
-	local target = line:match('(<%a+>)%s*$') or ''
+	local target = line:match('(<%w+>)%s*$') or ''
 	local room = slot_chars() - (#target > 0 and (#target + 1) or 0)
 	return WHITE .. m.title .. '\\cr\n' .. DIM .. short(action, math.max(3, room)) .. (#target > 0 and (' ' .. target) or '') .. '\\cr'
 end
@@ -443,7 +444,7 @@ render = function()
 		if is_filled(m) then
 			detail = WHITE .. slot_key(state.focus) .. '  ' .. m.title .. '\\cr  ' .. DIM .. ctx.mf.display_line(m.lines[1] or '')
 			local e, t = resolve_entry(m)
-			if e then tgt = WHITE .. 'Target  ' .. t .. '  >' end
+			if e then tgt = WHITE .. 'Target ' .. t .. ' >' end
 		else
 			detail = DIM .. slot_key(state.focus) .. '  (empty)'
 		end

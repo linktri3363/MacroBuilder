@@ -48,6 +48,9 @@ local function is_support(targets)
 end
 P.is_support = is_support
 
+-- Party positions: <p0> is always you, <p1>-<p5> are the other five people on your party list.
+local PARTY = {'<p1>', '<p2>', '<p3>', '<p4>', '<p5>'}
+
 function P.target_options(targets)
 	local out, seen = {}, {}
 	local function add(t) if not seen[t] then seen[t] = true; out[#out + 1] = t end end
@@ -56,15 +59,23 @@ function P.target_options(targets)
 		add('<t>')
 		if has(targets, 'Party') then add('<stpt>') end
 		if has(targets, 'Ally') then add('<stal>') end
-		add('<stpc>')
+		add('<stpc>'); add('<st>'); add('<lastst>')
+		if has(targets, 'Party') or has(targets, 'Ally') then
+			for _, t in ipairs(PARTY) do add(t) end
+			add('<ft>')                                  -- your Adventuring Fellow
+		end
+		add('<r>')                                       -- the last person who sent you a tell
+		add('<pet>')
 		if has(targets, 'Self') then add('<me>') end
 		-- No enemy targets for support actions: never a Cure on <bt>.
 	elseif enemy then
-		add('<t>'); add('<bt>'); add('<stnpc>')
+		add('<t>'); add('<bt>'); add('<stnpc>'); add('<st>'); add('<lastst>')
+		add('<ht>')                                      -- the monster your party called for help on
+		add('<scan>')                                    -- what your Wide Scan is tracking
 		if has(targets, 'Self') then add('<me>') end
 	end
 	if has(targets, 'Self') then add('<me>') end
-	if has(targets, 'NPC') and not enemy then add('<t>'); add('<stnpc>') end
+	if has(targets, 'NPC') and not enemy then add('<t>'); add('<stnpc>'); add('<st>'); add('<lastst>') end
 	if #out == 0 then add('<me>') end
 	return out
 end
@@ -80,10 +91,12 @@ function P.default_target(targets, support_target)
 	return opts[1]
 end
 
-function P.next_target(targets, current)
+-- The next target in the cycle (step = -1 goes back one).
+function P.next_target(targets, current, step)
 	local opts = P.target_options(targets)
+	step = step or 1
 	for i, o in ipairs(opts) do
-		if o == current then return opts[i % #opts + 1] end
+		if o == current then return opts[(i - 1 + step) % #opts + 1] end
 	end
 	return opts[1]
 end

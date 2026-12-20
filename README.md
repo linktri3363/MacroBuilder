@@ -47,7 +47,9 @@ Early development (v0.4). Working:
 - Action list filtered to what your character can use right now: spells (main job level/JP, sub job level),
   job abilities, weapon skills for every weapon you've used on the job (grouped by weapon type), pet commands,
   usable items in inventory
-- Target cycling that only offers valid targets (`<t>`, `<stpt>`, `<stal>`, `<stpc>`, `<me>`, `<bt>`, `<stnpc>`)
+- Target cycling that only offers valid targets: `<t>`, `<stpt>`, `<stal>`, `<stpc>`, `<st>`, `<lastst>`,
+  `<p1>`-`<p5>`, `<ft>`, `<r>`, `<pet>` and `<me>` for actions you use on others; `<t>`, `<bt>`, `<stnpc>`,
+  `<st>`, `<lastst>`, `<ht>` and `<scan>` for actions on enemies
 - Layout templates: fill a set by category (weapon skills, cures, nukes...) for any job
 - Auto titles in player style (8 characters: `Drain3`, `DivnSeal`), undo, export, backup
 - `macrofile.lua`: lossless reader/writer; untouched macros are written back byte-for-byte
@@ -62,7 +64,7 @@ Planned: multi-line macros, more import/export options.
 - **Right-click** a filled slot to pick it up, then click another slot to move or swap (works across sets and books).
   Shift+click also works on setups where Windower reports the Shift key.
 - **Right-click** while holding something cancels. **Scroll** the action list to change pages.
-- Click **Target** in the detail bar to cycle the selected slot's target.
+- Click **Target** in the detail bar to cycle the selected slot's target (right-click goes back one).
 - `//mb find <text>` filters the action list; `//mb title <text>` renames the selected slot; `//mb undo` undoes.
 - Drag the title bar to move the window. **Export** writes the current book to the export folder.
 
