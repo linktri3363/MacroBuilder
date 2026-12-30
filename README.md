@@ -1,3 +1,7 @@
+> [!CAUTION]
+> # 🛑 DO NOT CONTACT ME IN GAME ABOUT THIRD-PARTY CONTENT OR ADD-ONS 🛑
+> **This means no tells, no party chat, no linkshell chat. Do not bring it up in game at all.**
+
 # MacroBuilder
 UI-Interface tool that allows users in game to quickly build full macro palettes.
 
@@ -39,7 +43,7 @@ lua load MacroBuilder
 Then in game: `//lua reload MacroBuilder`.
 
 ## Status
-Early development (v0.4). Working:
+Early development (v0.5.0). Working:
 
 - Import your existing books, read-only, from your FFXI `USER` folder
 - In-game editor that mirrors the macro palette (Ctrl/Alt 1–0, sets 1–10, all 40 books)
@@ -84,6 +88,7 @@ Actions you can use on others (Cure, Haste...) default to `<stpc>`; change `supp
 | `ws` | List the weapon skills recorded for your current job, by weapon type |
 | `template <name>` | Apply a template to the set open in the editor |
 | `import [force]` | Read all 40 books from your macro folder (read-only); `force` discards unexported edits |
+| `close` | Close the editor |
 | `books` | List books and how many macros each has |
 | `show <book> [set]` | Print a set to chat |
 | `export <book\|all>` | Write each book to its own `export/<Character>-<macro folder>/MacroBook## - <name>/` folder |
@@ -231,7 +236,7 @@ Backups only read your game folder.
 - Export writes files; copying them into the game folder is up to you (by design, for safety).
 
 ## Reporting a problem
-Open an issue on this repo (or tell Linktri) with:
+Open an issue on this repo with:
 - the MacroBuilder version (`//mb help` shows it),
 - the exact red text from chat, if any,
 - your screen resolution and a screenshot of the editor if it's a display problem,
@@ -250,7 +255,7 @@ you copy the files in yourself **while logged out**.
 - Auto-translate phrases are 6-byte tokens: `FD 02 02 <cat> <id> FD`.
 
 ## Tests
-`linkui.lua` is a copy of the shared LinkUI window toolkit (also used by bluGuide, AutoControl and Forge).
+`linkui.lua` is a copy of the shared LinkUI window toolkit (shared by all the [LinkUI](https://github.com/linktri3363/LinkUI) addons).
 Its version is at the top of the file.
 
 `pip install lupa` then `python tests/roundtrip.py <folder with your mcr*.dat files>` (reads only; writes to a temp folder).
